@@ -1,8 +1,8 @@
-#include <algorithm>
 #include <chrono>
+#include <iomanip>
 #include <iostream>
-#include <limits>
 
+#include "meshkit/analysis/statistics.hpp"
 #include "meshkit/io/stl_importer.hpp"
 #include "meshkit/mesh/topology.hpp"
 #include "meshkit/version.hpp"
@@ -13,6 +13,15 @@ using Clock = std::chrono::steady_clock;
 
 double msSince(Clock::time_point t0) {
     return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+}
+
+const char* severityName(meshkit::Severity s) {
+    switch (s) {
+        case meshkit::Severity::Info: return "info";
+        case meshkit::Severity::Warning: return "warning";
+        case meshkit::Severity::Error: return "error";
+    }
+    return "?";
 }
 
 } // namespace
@@ -39,21 +48,28 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    constexpr double inf = std::numeric_limits<double>::infinity();
-    meshkit::Vec3d lo{inf, inf, inf}, hi{-inf, -inf, -inf};
-    for (const auto& v : mesh->vertices) {
-        lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
-        hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
+    t0 = Clock::now();
+    meshkit::AnalysisContext ctx{*mesh, *topo};
+    auto stats = meshkit::StatisticsAnalysis{}.run(ctx);
+    const double statsMs = msSince(t0);
+    if (!stats) {
+        std::cerr << "error: " << stats.error().message << "\n";
+        return 2;
     }
 
-    std::cout << "file:      " << argv[1] << "\n"
-              << "faces:     " << mesh->faceCount() << "\n"
-              << "vertices:  " << mesh->vertexCount() << " raw, " << topo->weldedVertexCount()
-              << " welded (tol " << topo->weldTolerance << ")\n"
-              << "edges:     " << topo->edgeCount() << "\n"
-              << "bbox min:  " << lo.x << " " << lo.y << " " << lo.z << "\n"
-              << "bbox max:  " << hi.x << " " << hi.y << " " << hi.z << "\n"
-              << "units:     unknown (source units not specified)\n"
-              << "timing:    load " << loadMs << " ms, topology " << topoMs << " ms\n";
+    std::cout << std::setprecision(12);
+    std::cout << "file:   " << argv[1] << "\n"
+              << "units:  unknown (source units not specified)\n\n"
+              << "[" << stats->analysisName << "]\n";
+    for (const auto& m : stats->metrics) {
+        std::cout << "  " << m.name << " = " << m.value;
+        if (!m.unit.empty() && m.unit != "count") std::cout << " " << m.unit;
+        std::cout << "\n";
+    }
+    for (const auto& i : stats->issues) {
+        std::cout << "  [" << severityName(i.severity) << "] " << i.code << ": " << i.message << "\n";
+    }
+    std::cout << "\ntiming: load " << loadMs << " ms, topology " << topoMs << " ms, statistics "
+              << statsMs << " ms\n";
     return 0;
 }
