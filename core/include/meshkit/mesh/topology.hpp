@@ -12,6 +12,14 @@
 
 namespace meshkit {
 
+// Bir kenarın, onu kullanan yüzlere göre sağlık durumu.
+enum class EdgeKind {
+    Interior,             // tam 2 yüz ve zıt yönlü dolaşıyor: sağlıklı iç kenar
+    Boundary,             // yalnızca 1 yüz: mesh burada açık (delik)
+    NonManifold,          // 3 veya daha fazla yüz
+    InconsistentWinding   // 2 yüz ama aynı yönde dolaşıyor: biri ters çevrilmiş
+};
+
 // Kaynak mesh'i DEĞİŞTİRMEZ. Welding (vertex birleştirme) ve komşuluk bilgisi,
 // ham vertex indekslerinden "birleşik" (welded) indekslere bir eşleme olarak
 // türetilir. Analizler topoloji için bunu, konum için TriangleMesh'i kullanır.
@@ -48,6 +56,17 @@ struct MeshTopology {
     std::span<const EdgeUse> usesOf(std::uint32_t edge) const {
         return {edgeUses.data() + edgeUseOffsets[edge],
                 edgeUseOffsets[edge + 1] - edgeUseOffsets[edge]};
+    }
+
+    // Kenarı kullanan yüzlerin sayısına ve yönüne bakarak sınıflandırır.
+    // statistics ve validation aynı tanımı paylaşsın diye burada durur.
+    EdgeKind edgeKind(std::uint32_t edge) const {
+        const auto uses = usesOf(edge);
+        if (uses.size() == 2) {
+            return uses[0].forward == uses[1].forward ? EdgeKind::InconsistentWinding
+                                                      : EdgeKind::Interior;
+        }
+        return uses.size() == 1 ? EdgeKind::Boundary : EdgeKind::NonManifold;
     }
 
     // Birleştirme sonrası iki köşesi aynı vertex'e düşen yüz. Kenar tablosuna girmez.

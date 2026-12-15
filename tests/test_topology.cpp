@@ -286,3 +286,45 @@ TEST(Topology, ImportedBinaryCubeFile) {
     EXPECT_EQ(t.edgeCount(), 18u);
     EXPECT_EQ(countEdgesWithUses(t, 2), 18u);
 }
+
+// ------------------------------------------------------------- edge kinds ---
+
+namespace {
+
+// [Interior, Boundary, NonManifold, InconsistentWinding] sırasıyla kenar sayıları
+std::array<std::size_t, 4> kindCounts(const MeshTopology& t) {
+    std::array<std::size_t, 4> counts{};
+    for (std::uint32_t e = 0; e < t.edgeCount(); ++e) ++counts[static_cast<std::size_t>(t.edgeKind(e))];
+    return counts;
+}
+
+} // namespace
+
+TEST(EdgeKind, ClosedCubeIsAllInterior) {
+    const auto c = kindCounts(build(cubeMesh()));
+    EXPECT_EQ(c, (std::array<std::size_t, 4>{18, 0, 0, 0}));
+}
+
+TEST(EdgeKind, OpenCubeHasFourBoundaryEdges) {
+    std::vector<Tri> tris = cube();
+    tris.erase(tris.begin() + 2, tris.begin() + 4);
+    const auto c = kindCounts(build(soup(tris)));
+    EXPECT_EQ(c, (std::array<std::size_t, 4>{13, 4, 0, 0}));
+}
+
+TEST(EdgeKind, FlippedFaceGivesThreeInconsistentEdges) {
+    std::vector<Tri> tris = cube();
+    std::swap(tris[0][1], tris[0][2]);
+    const auto c = kindCounts(build(soup(tris)));
+    EXPECT_EQ(c, (std::array<std::size_t, 4>{15, 0, 0, 3}));
+}
+
+TEST(EdgeKind, ThreeTrianglesOnOneEdgeIsNonManifold) {
+    const std::vector<Tri> tris = {
+        Tri{P{0, 0, 0}, P{1, 0, 0}, P{0, 1, 0}},
+        Tri{P{0, 0, 0}, P{1, 0, 0}, P{0, -1, 0}},
+        Tri{P{0, 0, 0}, P{1, 0, 0}, P{0, 0, 1}},
+    };
+    const auto c = kindCounts(build(soup(tris)));
+    EXPECT_EQ(c, (std::array<std::size_t, 4>{0, 6, 1, 0}));
+}

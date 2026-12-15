@@ -82,13 +82,11 @@ Result<AnalysisResult> StatisticsAnalysis::run(const AnalysisContext& ctx) const
     // --- kenar sınıflandırması: hacim güvenilir mi? ---
     std::size_t boundary = 0, nonManifold = 0, inconsistent = 0;
     for (std::uint32_t e = 0; e < topo.edgeCount(); ++e) {
-        const auto uses = topo.usesOf(e);
-        if (uses.size() == 1) {
-            ++boundary;
-        } else if (uses.size() >= 3) {
-            ++nonManifold;
-        } else if (uses[0].forward == uses[1].forward) {
-            ++inconsistent;
+        switch (topo.edgeKind(e)) {
+            case EdgeKind::Boundary: ++boundary; break;
+            case EdgeKind::NonManifold: ++nonManifold; break;
+            case EdgeKind::InconsistentWinding: ++inconsistent; break;
+            case EdgeKind::Interior: break;
         }
     }
     const bool reliable =
