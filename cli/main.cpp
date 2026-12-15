@@ -1,9 +1,21 @@
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <limits>
 
 #include "meshkit/io/stl_importer.hpp"
+#include "meshkit/mesh/topology.hpp"
 #include "meshkit/version.hpp"
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double msSince(Clock::time_point t0) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -11,9 +23,19 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    auto t0 = Clock::now();
     auto mesh = meshkit::loadStl(argv[1]);
+    const double loadMs = msSince(t0);
     if (!mesh) {
         std::cerr << "error: " << mesh.error().message << "\n";
+        return 2;
+    }
+
+    t0 = Clock::now();
+    auto topo = meshkit::buildTopology(*mesh);
+    const double topoMs = msSince(t0);
+    if (!topo) {
+        std::cerr << "error: " << topo.error().message << "\n";
         return 2;
     }
 
@@ -26,9 +48,12 @@ int main(int argc, char** argv) {
 
     std::cout << "file:      " << argv[1] << "\n"
               << "faces:     " << mesh->faceCount() << "\n"
-              << "vertices:  " << mesh->vertexCount() << " (raw, not welded)\n"
+              << "vertices:  " << mesh->vertexCount() << " raw, " << topo->weldedVertexCount()
+              << " welded (tol " << topo->weldTolerance << ")\n"
+              << "edges:     " << topo->edgeCount() << "\n"
               << "bbox min:  " << lo.x << " " << lo.y << " " << lo.z << "\n"
               << "bbox max:  " << hi.x << " " << hi.y << " " << hi.z << "\n"
-              << "units:     unknown (source units not specified)\n";
+              << "units:     unknown (source units not specified)\n"
+              << "timing:    load " << loadMs << " ms, topology " << topoMs << " ms\n";
     return 0;
 }
