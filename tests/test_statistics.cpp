@@ -93,10 +93,12 @@ TEST(Statistics, ScaleBehavesAsExpected) {
 }
 
 TEST(Statistics, VolumeSurvivesLargeCoordinateOffset) {
-    // Orijine göre hesaplansaydı 1e18 mertebesinde terimler birbirini götürürdü.
-    AnalysisResult r = analyze(soup(transformedTris(cubeTris(), 1.0, 1e6)));
-    EXPECT_NEAR(need(r, "signed_volume"), 1.0, 1e-9);
-    EXPECT_NEAR(need(r, "surface_area"), 6.0, 1e-9);
+    // Orijine göre hesaplansaydı 1e18 mertebesinde terimler birbirini götürür ve yuvarlama
+    // hatası ~1e2 olurdu. Ofset bilerek tam sayı değil: tam sayı koordinatlarda çarpımlar
+    // neredeyse tam hesaplandığı için orijin referansı da bu testi geçiyordu.
+    AnalysisResult r = analyze(soup(transformedTris(cubeTris(), 1.0, 1e6 + 0.123456789)));
+    EXPECT_NEAR(need(r, "signed_volume"), 1.0, 1e-6);
+    EXPECT_NEAR(need(r, "surface_area"), 6.0, 1e-6);
 }
 
 TEST(Statistics, InwardFacingCubeHasNegativeVolume) {
