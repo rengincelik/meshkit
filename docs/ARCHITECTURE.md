@@ -1,8 +1,8 @@
 # Mimari: meshkit nasıl çalışıyor
 
-Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
+Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md), güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
 
-Not: bu belge Slice 4 bitmiş haliyle yazıldı (STL importer, topoloji, statistics çalışıyor). Validation henüz yok.
+Not: bu belge Slice 5 bitmiş haliyle güncel (STL importer, topoloji, statistics ve validation çalışıyor). JSON çıktısı henüz yok.
 
 ## 1. Büyük resim
 
@@ -14,7 +14,7 @@ flowchart LR
     B --> C["TriangleMesh<br/>(ham üçgen çorbası)"]
     C --> D["buildTopology"]
     D --> E["MeshTopology<br/>(birleşik vertex + kenar tablosu)"]
-    C --> F["IAnalysis"]
+    C --> F["IAnalysis<br/>(Statistics, Validation)"]
     E --> F
     F --> G["AnalysisResult<br/>(Metric + Issue)"]
     G --> H["meshcheck: metin çıktısı"]
@@ -70,6 +70,8 @@ STL'de her üçgen kendi 3 vertex'ini taşır. Yani küp (12 üçgen) 36 vertex 
 
 Konum gerektiğinde `mesh.vertices[topology.representative[w]]` ile alınır. Welding kaynak koordinatları kaydırmaz.
 
+Bir kenarın sağlığı `topology.edgeKind(e)` ile sorulur ve dört cevaptan birini verir: `Interior` (2 yüz, zıt yönlü: sağlıklı), `Boundary` (1 yüz), `NonManifold` (3+ yüz), `InconsistentWinding` (2 yüz ama aynı yönde). `statistics` ve `validation` aynı tanımı paylaşır.
+
 ### Sonuç tipleri (`report/`)
 
 - `Metric`: `{name, value, unit}`. Örnek: `surface_area = 6 model_units^2`.
@@ -111,7 +113,7 @@ Küpte: **18 kenar**, her biri tam **2 yüz** tarafından kullanılıyor ve iki 
 - 3 veya daha fazla varsa non-manifold'dur.
 - 2 kullanım aynı yöndeyse iki yüzden birinin yönü ters (winding tutarsız).
 
-Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri her kapalı yüzeyde 2 çıkar. Testler bunu kontrol eder.
+Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri her kapalı yüzeyde 2 çıkar (simitte 0). Testler bunu kontrol eder.
 
 İki köşesi birleşme sonrası aynı noktaya düşen yüz "çökmüş" (collapsed) sayılır ve kenar tablosuna hiç girmez. `isCollapsed(f)` ile sorulur.
 
@@ -123,6 +125,31 @@ Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri 
 - **Toplama Neumaier telafilidir:** milyonlarca küçük terimi toplarken hata birikmez.
 
 **Hacim ne zaman raporlanır?** Mesh kapalı (hiç boundary yok), manifold (3+ kullanımlı kenar yok) ve tutarlı yönlü ise. Aksi halde `signed_volume` metric'i eklenmez, yerine `volume_unreliable` uyarısı gelir. Açık bir mesh'te sonuç referans noktasına göre değişirdi, yani sayı anlamsız olurdu. Hacim negatifse yüzler içe bakıyordur: `negative_volume` uyarısı.
+
+### 4.5 Validation (`core/src/validation.cpp`)
+
+Üç geçiş yapar ve her sorunu bir konumla raporlar:
+
+1. **Yüzler:** çökmüş ya da sıfır alanlı üçgenleri bulur. Test: `|cross(e1, e2)| ≤ 1e-6 × (en uzun kenar)²`. Oran boyutsuz olduğu için ölçekten bağımsızdır. Welding sonrası iki köşesi çakışan yüz de bu gruba girer.
+2. **Kenarlar:** her kenar için `edgeKind` sorulur ve sonuca göre `boundary_edge`, `non_manifold_edge` veya `inconsistent_winding` kaydedilir. Konum: kenarın iki birleşik vertex indeksi.
+3. **Bağlı bileşenler:** union-find ile, ortak kenarı olan yüzler birleştirilir. Yalnızca bir köşede değen parçalar ayrı sayılır. Çökmüş yüzler bileşen sayılmaz.
+
+| Issue kodu | Seviye | Konum |
+|---|---|---|
+| `non_manifold_edge` | Error | Edge {a, b} |
+| `inconsistent_winding` | Error | Edge {a, b} |
+| `boundary_edge` | Warning | Edge {a, b} |
+| `degenerate_triangle` | Warning | Face {f} |
+| `multiple_components` | Info | yok |
+| `issue_list_truncated` | Info | yok |
+
+**Durum:** Error türünden bir sorun varsa `Failed`, yoksa Warning türünden varsa `Warnings`, yoksa `Passed`. Info sorunlar durumu değiştirmez.
+
+**Sınır:** her sorun türü için en fazla `maxIssuesPerCode` (varsayılan 100) konumlu `Issue` saklanır, kalanı yalnızca sayılır. Toplam sayılar her zaman metric'tedir (`boundary_edge_count` gibi) ve durum bu gerçek sayılardan hesaplanır. Böylece milyonlarca açık kenarı olan mesh sonucu şişirmez. Kesildiyse `issue_list_truncated` bilgi mesajı hangi türden kaç tane gösterildiğini söyler.
+
+**Metric'ler:** `duplicate_vertex_count`, `degenerate_triangle_count`, `boundary_edge_count`, `non_manifold_edge_count`, `inconsistent_winding_edge_count`, `component_count`, `euler_characteristic` ve `is_watertight`. `euler_characteristic` yalnızca kapalı, manifold yüzeyde yorumlanır: `2 − 2 × delik sayısı` (küp 2, simit 0).
+
+**Kararlar:** `duplicate_vertex` bir issue değil sadece metric'tir, çünkü her STL dosyasında bu vertex'ler zaten vardır ve temiz bir küp "sıfır sorun" vermelidir. Bağlı bileşen tanımı ortak *kenar*dır, ortak köşe değil. `is_watertight` (delik yok, manifold) ile `inconsistent_winding` bağımsızdır: ters bir yüzü olan ama deliği olmayan mesh için `is_watertight = 1` çıkar.
 
 ## 5. Hata yönetimi, iptal ve ilerleme
 
@@ -158,18 +185,19 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 
 ## 7. Test stratejisi
 
-70 test (Slice 4 sonunda), `ctest --test-dir build` ile çalışır:
+99 test (Slice 5 sonunda), `ctest --test-dir build` ile çalışır:
 
 | Dosya | Ne test eder |
 |---|---|
 | `test_vec3.cpp`, `test_result.cpp` | temel matematik, hata tipleri |
 | `test_stl_importer.cpp` | format tespiti, ASCII/binary eşitliği, bozuk ve kesik dosyalar, NaN, CRLF, büyük/küçük harf |
-| `test_topology.cpp` | küp (8 vertex, 18 kenar, Euler), tolerans ve ölçek bağımsızlığı, açık/ters/non-manifold/çökmüş yüz |
-| `test_statistics.cpp` | küp ve tetrahedron (alan, hacim), ölçek, uzak ofset, açık mesh, iptal, ilerleme |
+| `test_topology.cpp` | küp (8 vertex, 18 kenar, Euler), tolerans ve ölçek bağımsızlığı, açık/ters/non-manifold/çökmüş yüz, `edgeKind` |
+| `test_statistics.cpp` | küp, tetrahedron ve simit (alan, hacim), ölçek, uzak ofset, açık mesh, iptal, ilerleme |
+| `test_validation.cpp` | temiz küp/tetrahedron/simit, açık küp, ters yüz, non-manifold, çökmüş ve sıfır alanlı üçgen, ayrı bileşenler, issue sınırı, iptal, ilerleme, `statistics` ile tutarlılık |
 
 Beklenen değerler bağımsız bilinen geometriden gelir (küp: alan 6, hacim 1; tetrahedron: hacim 1/6), kodun kendi çıktısından değil.
 
-`data/` altındaki küçük STL dosyalarını `tools/gen_test_data.py` üretir. `bad_header_solid.stl` binary olup başlığı `solid` ile başlayan dosyadır (format tespiti tuzağı).
+`data/` altındaki küçük STL dosyalarını `tools/gen_test_data.py` üretir. `bad_header_solid.stl` binary olup başlığı `solid` ile başlayan dosyadır (format tespiti tuzağı). `open_cube.stl`, `flipped_face.stl`, `degenerate.stl` ve `non_manifold.stl` validation testleri için bilerek bozulmuş meshlerdir.
 
 ## 8. Sözlük
 
@@ -191,3 +219,6 @@ Beklenen değerler bağımsız bilinen geometriden gelir (küp: alan 6, hacim 1;
 | bbox | Mesh'i saran eksen hizalı en küçük kutu. |
 | CSR | Değişken uzunluklu listeleri tek bir diziye + offset dizisine koyma düzeni (bellek dostu). |
 | Model units | Birimi bilinmeyen koordinat birimi. |
+| Bağlı bileşen | Ortak kenarlar üzerinden birbirine bağlanabilen yüzlerin oluşturduğu ayrı parça. |
+| Genus (delik sayısı) | Yüzeydeki "kulp" sayısı: küre 0, simit 1. Kapalı yüzeyde `V − E + F = 2 − 2·genus`. |
+| Union-find | Elemanları gruplara ayıran ve grupları hızlıca birleştiren veri yapısı. Bağlı bileşenleri bulmak için kullanılır. |

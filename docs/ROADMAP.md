@@ -1,6 +1,6 @@
 # Yol haritası ve durum
 
-Bu belge "neredeyiz, sırada ne var" sorusunun cevabıdır. Projenin nasıl çalıştığı için [ARCHITECTURE.md](ARCHITECTURE.md) dosyasına bak.
+Bu belge "neredeyiz, sırada ne var" sorusunun cevabıdır. Projenin nasıl çalıştığı için [ARCHITECTURE.md](ARCHITECTURE.md), kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md) dosyasına bak.
 
 Her dilim (slice) bittiğinde önce `ctest` yeşil olmalı, sonra commit atılır ve aşağıdaki tablo güncellenir.
 
@@ -12,38 +12,24 @@ Her dilim (slice) bittiğinde önce `ctest` yeşil olmalı, sonra commit atılı
 | 2 | STL importer | ✅ bitti | ASCII + binary okuma, boyutla format tespiti, bozuk dosya hataları |
 | 3 | Topoloji | ✅ bitti | Welding (hash grid), kenar tablosu, çökmüş yüz tespiti |
 | 4 | Statistics | ✅ bitti | Sayılar, bbox, yüzey alanı, güvenilirlik kontrollü işaretli hacim |
-| 5 | Validation | ⏳ sırada | Konumlu sorun listesi (açık kenar, non-manifold, ters yüz, ...) |
-| 6 | JSON + CLI | ☐ | `--json`, `--max-issues`, çıkış kodları |
+| 5 | Validation | ✅ bitti | Konumlu sorun listesi: açık kenar, non-manifold, ters yüz, çökmüş üçgen, bağlı parçalar |
+| 6 | JSON + CLI | ⏳ sırada | `--json`, `--max-issues`, çıkış kodları |
 | 7 | Benchmark | ☐ | Gerçek dosyalarla ölçüm, README tablosu |
 | 8 | OBJ importer | ☐ | `v` / `f` okuma, çokgenleri üçgenleme |
 
-Şu anki toplam: 70 test, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran ve istatistik basan çalışan bir araç var.
+Şu anki toplam: 99 test, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan ve mesh'i doğrulayan çalışan bir araç var.
 
 ## Sıradaki dilimler
 
-### Slice 5: Validation
+### Slice 5: Validation (bitti)
 
-Amaç: "bu mesh'te ne yanlış ve nerede?" sorusuna cevap vermek.
+Yapılanlar: `ValidationAnalysis` boundary edge, non-manifold edge, ters yönlü yüz, çökmüş/sıfır alanlı üçgen ve bağlı bileşenleri konumlarıyla raporluyor. Detay: [ARCHITECTURE.md](ARCHITECTURE.md) §4.5.
 
-| Issue kodu | Anlamı | Seviye |
-|---|---|---|
-| `duplicate_vertex` | welding'de birleşen vertex'ler (STL'de beklenen) | Info |
-| `degenerate_triangle` | alanı kenar uzunluklarına göre ihmal edilebilir üçgen | Warning |
-| `boundary_edge` | tek yüzü olan kenar (delik) | Warning |
-| `non_manifold_edge` | 3+ yüzü olan kenar | Error |
-| `inconsistent_winding` | komşu yüzler kenarı aynı yönde kullanıyor | Error |
-| `multiple_components` | birden çok bağlı parça | Info |
-
-Ek metric'ler: `boundary_edge_count`, `non_manifold_edge_count`, `component_count`, `is_watertight`.
-
-Yapılacaklar:
-- Her issue bir konum taşır (kenar/yüz indeksi). Görüntüleyici ileride bunları kırmızı çizecek.
-- Milyonlarca issue çıkabilir: ilk N tanesi `Issue` olarak saklanır, toplam sayı metric'te kalır.
-- Bağlı bileşenler kenar tablosundan union-find ile bulunur.
-- `statistics.cpp` içindeki kenar sınıflandırması buraya taşınıp iki analiz tarafından paylaşılır.
-- Yeni test dosyaları: `open_cube.stl`, `flipped_face.stl`, `degenerate.stl`, `non_manifold.stl`.
-
-Bitti sayılır: bozuk test mesh'lerinin her biri beklenen issue koduyla ve doğru sayıyla raporlanıyor, temiz küp sıfır issue veriyor.
+İlk plandan sapmalar:
+- `duplicate_vertex` issue değil metric oldu (`duplicate_vertex_count`). Her STL'de bu vertex'ler var, temiz bir küp sıfır issue vermeli.
+- Kenar sınıflandırması `MeshTopology::edgeKind` olarak topolojiye taşındı ve `statistics` ile `validation` aynı tanımı paylaşıyor.
+- Her sorun türü için sınır eklendi (`maxIssuesPerCode`, varsayılan 100), toplam sayılar metric'te.
+- Eklenen metric'ler: `euler_characteristic`, `is_watertight`.
 
 ### Slice 6: JSON ve CLI
 
