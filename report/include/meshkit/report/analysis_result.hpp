@@ -37,6 +37,7 @@ struct AnalysisResult {
 
 struct Report {
     int schemaVersion = 1;
+    std::string generator;   // örn. "meshcheck 0.1.0"; boşsa JSON'a yazılmaz
     std::string subject;
     std::string unitNote;
     std::vector<AnalysisResult> results;
