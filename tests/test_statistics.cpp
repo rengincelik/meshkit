@@ -210,3 +210,13 @@ TEST(Statistics, ImportedBinaryCubeFile) {
     EXPECT_NEAR(need(r, "signed_volume"), 1.0, 1e-12);
     EXPECT_NEAR(need(r, "surface_area"), 6.0, 1e-12);
 }
+
+TEST(Statistics, TorusVolumeIsCloseToAnalyticValue) {
+    // Simit: kapalı, manifold, dışa yönlü. Çokgen yaklaşımı gerçek hacmin biraz altında kalır.
+    const double pi = std::acos(-1.0);
+    AnalysisResult r = analyze(soup(torusTris(48, 32, 3.0, 1.0)));
+    EXPECT_EQ(r.status, AnalysisStatus::Passed);
+    const double ratio = need(r, "signed_volume") / (2.0 * pi * pi * 3.0 * 1.0 * 1.0);
+    EXPECT_GT(ratio, 0.97);
+    EXPECT_LT(ratio, 1.0);
+}

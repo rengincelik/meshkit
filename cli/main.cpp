@@ -1,8 +1,11 @@
 #include <chrono>
 #include <iomanip>
 #include <iostream>
+#include <memory>
+#include <vector>
 
 #include "meshkit/analysis/statistics.hpp"
+#include "meshkit/analysis/validation.hpp"
 #include "meshkit/io/stl_importer.hpp"
 #include "meshkit/mesh/topology.hpp"
 #include "meshkit/version.hpp"
@@ -20,6 +23,17 @@ const char* severityName(meshkit::Severity s) {
         case meshkit::Severity::Info: return "info";
         case meshkit::Severity::Warning: return "warning";
         case meshkit::Severity::Error: return "error";
+    }
+    return "?";
+}
+
+const char* statusName(meshkit::AnalysisStatus s) {
+    switch (s) {
+        case meshkit::AnalysisStatus::NotRun: return "not run";
+        case meshkit::AnalysisStatus::Passed: return "passed";
+        case meshkit::AnalysisStatus::Warnings: return "warnings";
+        case meshkit::AnalysisStatus::Failed: return "FAILED";
+        case meshkit::AnalysisStatus::Cancelled: return "cancelled";
     }
     return "?";
 }
@@ -48,28 +62,37 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    t0 = Clock::now();
-    meshkit::AnalysisContext ctx{*mesh, *topo};
-    auto stats = meshkit::StatisticsAnalysis{}.run(ctx);
-    const double statsMs = msSince(t0);
-    if (!stats) {
-        std::cerr << "error: " << stats.error().message << "\n";
-        return 2;
-    }
+    // Tüm analizler aynı arayüzün (IAnalysis) arkasında: yenisi eklemek tek satır.
+    std::vector<std::unique_ptr<meshkit::IAnalysis>> analyses;
+    analyses.push_back(std::make_unique<meshkit::StatisticsAnalysis>());
+    analyses.push_back(std::make_unique<meshkit::ValidationAnalysis>());
 
     std::cout << std::setprecision(12);
     std::cout << "file:   " << argv[1] << "\n"
-              << "units:  unknown (source units not specified)\n\n"
-              << "[" << stats->analysisName << "]\n";
-    for (const auto& m : stats->metrics) {
-        std::cout << "  " << m.name << " = " << m.value;
-        if (!m.unit.empty() && m.unit != "count") std::cout << " " << m.unit;
-        std::cout << "\n";
+              << "units:  unknown (source units not specified)\n";
+
+    meshkit::AnalysisContext ctx{*mesh, *topo};
+    double analysisMs = 0.0;
+    for (const auto& analysis : analyses) {
+        t0 = Clock::now();
+        auto result = analysis->run(ctx);
+        analysisMs += msSince(t0);
+        if (!result) {
+            std::cerr << "error: " << analysis->name() << ": " << result.error().message << "\n";
+            return 2;
+        }
+        std::cout << "\n[" << result->analysisName << "] " << statusName(result->status) << "\n";
+        for (const auto& m : result->metrics) {
+            std::cout << "  " << m.name << " = " << m.value;
+            if (!m.unit.empty() && m.unit != "count") std::cout << " " << m.unit;
+            std::cout << "\n";
+        }
+        for (const auto& i : result->issues) {
+            std::cout << "  [" << severityName(i.severity) << "] " << i.code << ": " << i.message << "\n";
+        }
     }
-    for (const auto& i : stats->issues) {
-        std::cout << "  [" << severityName(i.severity) << "] " << i.code << ": " << i.message << "\n";
-    }
-    std::cout << "\ntiming: load " << loadMs << " ms, topology " << topoMs << " ms, statistics "
-              << statsMs << " ms\n";
+
+    std::cout << "\ntiming: load " << loadMs << " ms, topology " << topoMs << " ms, analyses "
+              << analysisMs << " ms\n";
     return 0;
 }

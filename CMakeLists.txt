@@ -18,7 +18,8 @@ add_library(meshkit_core STATIC
   core/src/version.cpp
   core/src/stl_importer.cpp
   core/src/topology.cpp
-  core/src/statistics.cpp)
+  core/src/statistics.cpp
+  core/src/validation.cpp)
 target_include_directories(meshkit_core PUBLIC core/include)
 target_link_libraries(meshkit_core PUBLIC meshkit_report)
 if(MSVC)

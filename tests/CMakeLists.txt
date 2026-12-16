@@ -5,7 +5,8 @@ add_executable(meshkit_tests
   test_result.cpp
   test_stl_importer.cpp
   test_topology.cpp
-  test_statistics.cpp)
+  test_statistics.cpp
+  test_validation.cpp)
 target_link_libraries(meshkit_tests PRIVATE meshkit_core GTest::gtest_main)
 target_compile_definitions(meshkit_tests PRIVATE
   MESHKIT_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
