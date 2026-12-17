@@ -2,7 +2,7 @@
 
 Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md), güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
 
-Not: bu belge Slice 5 bitmiş haliyle güncel (STL importer, topoloji, statistics ve validation çalışıyor). JSON çıktısı henüz yok.
+Not: bu belge Slice 6 bitmiş haliyle güncel (STL importer, topoloji, statistics, validation, JSON çıktısı ve CLI seçenekleri çalışıyor).
 
 ## 1. Büyük resim
 
@@ -17,8 +17,9 @@ flowchart LR
     C --> F["IAnalysis<br/>(Statistics, Validation)"]
     E --> F
     F --> G["AnalysisResult<br/>(Metric + Issue)"]
-    G --> H["meshcheck: metin çıktısı"]
-    G -.-> I["JSON çıktısı (planlı)"]
+    G --> R["Report<br/>(analizlerin toplamı)"]
+    R --> H["meshcheck: metin çıktısı"]
+    R --> I["JSON çıktısı<br/>(--json)"]
 ```
 
 Özetle:
@@ -26,7 +27,7 @@ flowchart LR
 1. **İçe aktarma** dosyayı okur ve ham `TriangleMesh` üretir.
 2. **Topoloji** hangi vertex'lerin aslında aynı nokta olduğunu ve hangi yüzlerin hangi kenarı paylaştığını bulur.
 3. **Analizler** mesh'i ve topolojiyi salt okunur kullanır, sonuçları `AnalysisResult` olarak verir.
-4. **CLI** sonucu yazdırır.
+4. **CLI** analizleri bir `Report`'ta toplar, metin ve/veya JSON olarak yazdırır, sonuca göre çıkış kodunu belirler.
 
 Hiçbir adım bir önceki adımın verisini değiştirmez. Mesh yüklendikten sonra hep aynı kalır.
 
@@ -34,12 +35,12 @@ Hiçbir adım bir önceki adımın verisini değiştirmez. Mesh yüklendikten so
 
 | Modül | CMake hedefi | Klasör | Ne yapar |
 |---|---|---|---|
-| report | `meshkit_report` (INTERFACE) | `report/` | `Result<T>`, `Error`, `Issue`, `Metric`, `AnalysisResult`, `Report`. Mesh'i bilmez. |
+| report | `meshkit_report` (INTERFACE) | `report/` | `Result<T>`, `Error`, `Issue`, `Metric`, `AnalysisResult`, `Report` ve JSON yazıcı (`json_writer.hpp`). Mesh'i bilmez. |
 | core | `meshkit_core` (STATIC) | `core/` | `Vec3`, `TriangleMesh`, STL importer, `buildTopology`, analizler |
-| cli | `meshcheck` | `cli/` | Komut satırı aracı |
+| cli | `meshkit_cli` (STATIC) + `meshcheck` | `cli/` | Argüman ayrıştırma ve `run()` (`meshkit_cli`), dört satırlık `main.cpp` (`meshcheck`) |
 | tests | `meshkit_tests` | `tests/` | GoogleTest |
 
-Bağımlılık tek yönlü: `cli` → `core` → `report`. `report` hiçbir şeye bağlı değil (sadece `tl::expected`).
+Bağımlılık tek yönlü: `meshcheck` → `meshkit_cli` → `core` → `report`. `report` hiçbir şeye bağlı değil (sadece `tl::expected`).
 
 **Neden `report` ayrı?** Sonuç formatı mesh'ten bağımsız olsun diye. İleride CFD solver'ın kendi residual ve hata normlarını aynı `Metric`/`Issue` yapısıyla raporlaması için solver'ın yalnızca `meshkit_report`'u bağlaması yeter, mesh kodunu çekmesi gerekmez.
 
@@ -77,7 +78,25 @@ Bir kenarın sağlığı `topology.edgeKind(e)` ile sorulur ve dört cevaptan bi
 - `Metric`: `{name, value, unit}`. Örnek: `surface_area = 6 model_units^2`.
 - `Issue`: `{code, severity, message, location}`. `code` makine okur (`"volume_unreliable"`), `message` insan okur.
 - `AnalysisResult`: bir analizin metric'leri, issue'ları, durumu (`Passed`, `Warnings`, ...) ve süresi.
-- `Report`: bir dosya için birden çok sonucu toplar (JSON çıktısı için hazır, henüz kullanılmıyor).
+- `Report`: bir dosya için birden çok sonucu toplar: `schemaVersion`, `generator` (örn. `meshcheck 0.1.0`, boşsa JSON'a yazılmaz), `subject`, `unitNote`, `results[]`. JSON'a çevrilen şey budur.
+
+### JSON şeması (`report/.../json_writer.hpp`)
+
+`toJson(report)` ve `writeJson(stream, report)`; seçenek `pretty` (varsayılan açık, kapalıyken tek satır). Başlık yalnızca standart kütüphaneyi kullanır, bu yüzden solver da aynı yazıcıyı bağlayabilir.
+
+| Alan | Tür | Not |
+|---|---|---|
+| `schemaVersion` | sayı | şu an 1; alan adı ya da anlamı değişirse artar |
+| `generator` | metin | isteğe bağlı |
+| `subject`, `unitNote` | metin | dosya yolu, birim notu |
+| `results[].analysisName` | metin | `statistics`, `validation` |
+| `results[].status` | metin | `not_run`, `passed`, `warnings`, `failed`, `cancelled` |
+| `results[].elapsedSeconds` | sayı | |
+| `results[].metrics[]` | `{name, value, unit}` | `value` sayı; NaN/sonsuz ise `null` |
+| `results[].issues[]` | `{code, severity, message, location}` | `severity`: `info`, `warning`, `error` |
+| `issues[].location` | `{kind, indices[]}` | `kind`: `none`, `vertex`, `edge`, `face` |
+
+İki ayrıntı önemli. Sayılar `std::to_chars` ile en kısa gidiş-dönüş biçiminde yazılır, yani JSON'u okuyunca tam olarak aynı `double` geri gelir (testle doğrulanıyor). Metinler kaçışlanır; geçersiz UTF-8 baytları (örneğin Windows'ta CP1254 dosya yolundan gelen tek bayt) `U+FFFD` olur, böylece çıktı her zaman geçerli JSON kalır. Enum'lar küçük harfli metin olarak yazılır ve C++ enum'unun sırasına bağlı değildir.
 
 ## 4. Nasıl çalışıyor: birim küp örneği
 
@@ -151,6 +170,28 @@ Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri 
 
 **Kararlar:** `duplicate_vertex` bir issue değil sadece metric'tir, çünkü her STL dosyasında bu vertex'ler zaten vardır ve temiz bir küp "sıfır sorun" vermelidir. Bağlı bileşen tanımı ortak *kenar*dır, ortak köşe değil. `is_watertight` (delik yok, manifold) ile `inconsistent_winding` bağımsızdır: ters bir yüzü olan ama deliği olmayan mesh için `is_watertight = 1` çıkar.
 
+### 4.6 CLI ve çıkış kodları (`cli/src/cli.cpp`)
+
+```text
+meshcheck <file.stl> [--json <dosya|->] [--max-issues N] [--help] [--version]
+```
+
+`parseArgs` yalnızca argümanları yorumlar, hiçbir dosyaya dokunmaz. Katı çalışır: bilinmeyen seçenek, eksik ya da sayı olmayan değer, iki kez verilen seçenek ve fazladan dosya adı hatadır; `--json --max-issues 5` gibi bir komutta `--max-issues` dosya adı olarak yutulmaz. `--` seçenek ayrıştırmayı bitirir (`--` ile başlayan dosya adları için).
+
+`run` ise yükler, topolojiyi kurar, analizleri çalıştırır, hepsini bir `Report`'ta toplar ve çıktıyı yazar. Girdi ve çıktı akışlarını parametre olarak aldığı için testler süreç başlatmadan çağırır.
+
+- `--json dosya`: JSON dosyaya yazılır, metin raporu yine ekrana basılır.
+- `--json -`: JSON stdout'a yazılır ve metin raporu basılmaz. Böylece çıktı doğrudan başka bir araca borulanabilir. Hatalar yine stderr'e gider.
+- `--max-issues N`: `ValidationOptions::maxIssuesPerCode` değeridir (sorun türü başına). `0` verilirse yalnızca `issue_list_truncated` bilgisi kalır, toplamlar metric'te aynen durur.
+
+| Çıkış kodu | Anlamı |
+|---|---|
+| 0 | Bütün analizler `Passed`. `Info` düzeyindeki bulgular (örneğin birden çok bileşen) sayılmaz. |
+| 1 | Mesh'te sorun bulundu: en az bir analiz `Warnings` ya da `Failed`. |
+| 2 | Araç hatası: argüman hatası, dosya okunamadı ya da bozuk, JSON yazılamadı. |
+
+Ayrım bilinçli: 1, "araç çalıştı ve mesh sorunlu" demektir; 2, "araç işini yapamadı" demektir. Bir betik ikisini karıştırmamalı. Önemli bir sonuç: açık bir mesh'te hacim güvenilir olmadığı için `statistics` de `Warnings` verir, yani bu durumda `statistics` tek başına 1 kodunu tetikler.
+
 ## 5. Hata yönetimi, iptal ve ilerleme
 
 Beklenen hatalar istisna değil, `Result<T>` olarak döner (şimdilik `tl::expected`, C++23'te `std::expected`).
@@ -162,6 +203,7 @@ Beklenen hatalar istisna değil, `Result<T>` olarak döner (şimdilik `tl::expec
 | `UnsupportedFormat` | 32-bit indekse sığmayacak kadar büyük |
 | `EmptyMesh` | sıfır üçgen |
 | `Cancelled` | `stop_token` ile iptal edildi |
+| `InvalidArgument` | komut satırı argümanı geçersiz (yalnızca CLI kullanır) |
 | `Internal` | geçersiz tolerans, topoloji ile mesh uyuşmuyor |
 
 Her analiz `AnalysisContext{mesh, topology, stop, progress}` alır. Uzun döngüler her 65.536 yüzde bir iptali kontrol eder ve ilerlemeyi bildirir. CLI bunları boş bırakır. İleride görüntüleyici analizi `std::jthread` ile çalıştırıp UI'ı dondurmadan ilerleme çubuğu gösterecek.
@@ -177,6 +219,7 @@ Her analiz `AnalysisContext{mesh, topology, stop, progress}` alır. Uzun döngü
 | Ortak `Geometry` arayüzü ve hiyerarşi | Yalnızca `TriangleMesh` | İkinci tür gelmeden arayüzün neye ihtiyacı olduğu bilinmez. Erken soyutlama kaçınıldı. |
 | `meshId` / `meshVersion` | Yok | Mesh yüklendikten sonra değişmiyor (immutable). Düzenleme/onarım gelince eklenecek. |
 | Assimp, Eigen | Kullanılmıyor | Özel importer'lar yazılıyor, matematik küçük bir `Vec3` ile yetiyor. |
+| Çıkış kodu: "1 uyarı, 2 hata" | 0 temiz, 1 mesh'te sorun (uyarı ya da hata), 2 araç hatası | Betiğin "mesh sorunlu" ile "araç çalışamadı" durumlarını ayırabilmesi gerekir. Argümansız çağrı da artık 2 (kullanım hatası). |
 | Önce pencere (dikey dilim 1) | Önce çekirdek + CLI | Sonradan verilen "core-first" kararı: görüntüleyici en sona kaldı. |
 | İptal/ilerleme "ileride" | Baştan arayüzde | Sonradan eklemek tüm analizlerin imzasını değiştirmek demek. |
 | Adjacency tabloları | Aynı, ama CSR kenar tablosu | Half-edge'e geçiş gerekirse analizler tabloya doğrudan bağımlı değil. |
@@ -185,7 +228,7 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 
 ## 7. Test stratejisi
 
-99 test (Slice 5 sonunda), `ctest --test-dir build` ile çalışır:
+143 test (Slice 6 sonunda), `ctest --test-dir build` ile çalışır:
 
 | Dosya | Ne test eder |
 |---|---|
@@ -194,6 +237,10 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 | `test_topology.cpp` | küp (8 vertex, 18 kenar, Euler), tolerans ve ölçek bağımsızlığı, açık/ters/non-manifold/çökmüş yüz, `edgeKind` |
 | `test_statistics.cpp` | küp, tetrahedron ve simit (alan, hacim), ölçek, uzak ofset, açık mesh, iptal, ilerleme |
 | `test_validation.cpp` | temiz küp/tetrahedron/simit, açık küp, ters yüz, non-manifold, çökmüş ve sıfır alanlı üçgen, ayrı bileşenler, issue sınırı, iptal, ilerleme, `statistics` ile tutarlılık |
+| `test_json_writer.cpp` | birebir beklenen çıktı (kompakt ve girintili), enum adları, sayıların tam gidiş-dönüşü, NaN/sonsuz → `null`, kaçışlar, UTF-8 (geçerli ve geçersiz diziler), gerçek küp raporu |
+| `test_cli.cpp` | argüman ayrıştırma (geçerli ve hatalı her durum), çıkış kodları, `--json -` ve `--json dosya`, yazılamayan yol, `--max-issues` |
+
+`tests/json_check.hpp` testler için yazılmış küçük ve katı bir JSON okuyucudur. Yazıcının çıktısını string karşılaştırmasıyla değil, bağımsız bir okuyucuyla doğrulamak için var; okuyucunun kendisi de kötü girdileri reddettiği testle doğrulanır. Üretim kodunda kullanılmaz.
 
 Beklenen değerler bağımsız bilinen geometriden gelir (küp: alan 6, hacim 1; tetrahedron: hacim 1/6), kodun kendi çıktısından değil.
 

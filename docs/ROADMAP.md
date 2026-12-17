@@ -13,11 +13,11 @@ Her dilim (slice) bittiğinde önce `ctest` yeşil olmalı, sonra commit atılı
 | 3 | Topoloji | ✅ bitti | Welding (hash grid), kenar tablosu, çökmüş yüz tespiti |
 | 4 | Statistics | ✅ bitti | Sayılar, bbox, yüzey alanı, güvenilirlik kontrollü işaretli hacim |
 | 5 | Validation | ✅ bitti | Konumlu sorun listesi: açık kenar, non-manifold, ters yüz, çökmüş üçgen, bağlı parçalar |
-| 6 | JSON + CLI | ⏳ sırada | `--json`, `--max-issues`, çıkış kodları |
+| 6 | JSON + CLI | ✅ bitti | `--json`, `--max-issues`, çıkış kodları, `meshkit_cli` kütüphanesi |
 | 7 | Benchmark | ☐ | Gerçek dosyalarla ölçüm, README tablosu |
 | 8 | OBJ importer | ☐ | `v` / `f` okuma, çokgenleri üçgenleme |
 
-Şu anki toplam: 99 test, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan ve mesh'i doğrulayan çalışan bir araç var.
+Şu anki toplam: 143 test, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan, mesh'i doğrulayan ve sonucu JSON ile çıkış koduna döken çalışan bir araç var.
 
 ## Sıradaki dilimler
 
@@ -31,12 +31,17 @@ Yapılanlar: `ValidationAnalysis` boundary edge, non-manifold edge, ters yönlü
 - Her sorun türü için sınır eklendi (`maxIssuesPerCode`, varsayılan 100), toplam sayılar metric'te.
 - Eklenen metric'ler: `euler_characteristic`, `is_watertight`.
 
-### Slice 6: JSON ve CLI
+### Slice 6: JSON ve CLI (bitti)
 
-- `JsonWriter` (`Report` → JSON). Şema: `schemaVersion`, `subject`, `unitNote`, `results[]`.
-- `meshcheck dosya.stl --json out.json --max-issues N`.
-- Çıkış kodu: 0 temiz, 1 uyarı var, 2 hata (dosya okunamadı vb.).
-- README'ye gerçek bir örnek çıktı.
+Yapılanlar: `report/.../json_writer.hpp` (`Report` → JSON), `meshcheck dosya.stl --json <dosya|-> --max-issues N`, çıkış kodları, README'de gerçek örnek. Detay: [ARCHITECTURE.md](ARCHITECTURE.md) §3 (şema) ve §4.6 (CLI).
+
+İlk plandan sapmalar:
+- Çıkış kodu 1 artık yalnızca "uyarı" değil, "mesh'te sorun var" (`Warnings` ya da `Failed`). 2 yalnızca araç hatası. Argümansız çağrı 1 yerine 2 verir.
+- `--json -` JSON'u stdout'a yazar ve metin raporunu kapatır (borulama için).
+- CLI `main.cpp`'den çıkıp `meshkit_cli` kütüphanesine taşındı, testler süreç başlatmadan `run()` çağırıyor.
+- `Report`'a `generator` alanı eklendi. Yeni `ErrorCode::InvalidArgument`.
+- JSON enum'ları küçük harfli metin (`warnings`, `edge`), sayılar tam gidiş-dönüş biçiminde, NaN/sonsuz `null`.
+- Dosya yolu geçersiz UTF-8 içerirse JSON'a `U+FFFD` yazılır, çıktı geçerli kalır.
 
 ### Slice 7: Benchmark
 

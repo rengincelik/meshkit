@@ -33,8 +33,9 @@ Dört çıktıyı yan yana oku. Hangi sayı neden değişti? Cevabı bulamazsan 
 | 5 | `core/include/meshkit/mesh/topology.hpp` + `core/src/topology.cpp` | 2-3 saat | welding, kenar tablosu (projenin kalbi) |
 | 6 | `core/include/meshkit/analysis/analysis.hpp` + `core/src/statistics.cpp` | 45 dk | analiz arayüzü, alan ve hacim |
 | 7 | `core/src/validation.cpp` | 60 dk | sorun bulma, union-find |
-| 8 | `cli/main.cpp` | 10 dk | her şeyin birleştiği yer |
-| 9 | `tests/*.cpp` | okurken | beklenen değerler nereden geliyor |
+| 8 | `report/include/meshkit/report/json_writer.hpp` | 45 dk | sayı ve metin nasıl JSON olur |
+| 9 | `cli/src/cli.cpp` + `cli/main.cpp` | 45 dk | argümanlar, çıkış kodları, her şeyin birleştiği yer |
+| 10 | `tests/*.cpp` | okurken | beklenen değerler nereden geliyor |
 
 Testleri her dosyadan sonra yanında oku: örneğin topolojiyi okuduktan sonra `tests/test_topology.cpp`.
 
@@ -217,11 +218,40 @@ Hiç delik olmayan bir mesh'te bir yüz yine de ters olabilir. Bunlar ayrı hasa
 Kapalı tek parçalı yüzeyde <code>2 − 2·delik_sayısı</code>: küp 2, simit 0. Açık küp 1 çıkar (delikli disk gibi). <code>TorusHasEulerCharacteristicZero</code> testine bak.
 </details>
 
-## 8. `cli/main.cpp`
+## 8. `json_writer.hpp`
 
-Okurken bak: `std::vector<std::unique_ptr<IAnalysis>>`. Farklı analizler aynı arayüz arkasında bir döngüyle çalışır, yeni analiz eklemek tek satırdır.
+Dosyanın ortasındaki `Builder` sınıfı JSON'un üç zor yerini tek bir yere toplar: virgül, girinti ve `"anahtar":` ayrımı. Önce `separator()` ve `beforeValue()` fonksiyonlarını oku: virgülü kim, ne zaman koyuyor? Sonra `toJson` fonksiyonunu oku; o yalnızca "şu alanı, sonra şunu yaz" diyen düz bir liste.
 
-## 9. Mutasyon deneyleri
+Okurken sor:
+- `afterKey_` bayrağı olmasa `"value": 4` çıktısı nasıl bozulurdu?
+- Sayıyı neden `operator<<` ile değil `std::to_chars` ile yazıyoruz? (İpucu: `std::cout` varsayılan olarak 6 anlamlı hane basar; geri okuyunca aynı sayıyı elde edebilir misin?)
+- Bir metindeki `ü` baytı (Windows'ta `ü`) neden `�` olur? Geçersiz UTF-8 dosya yolu neden tüm JSON'u bozabilirdi?
+- `utf8Length` içinde `E0` ve `F0` için neden ayrı `b1` kontrolü var? (Aşırı uzun kodlama: `/` karakterini 3 baytla yazmak.)
+
+**Dene:**
+- `./build/meshcheck data/open_cube.stl --json - | python3 -m json.tool | head -30`. Python senin yazıcının çıktısını okuyabiliyor mu?
+- `./build/meshcheck data/open_cube.stl --json - --max-issues 1`. Kaç `boundary_edge` kaldı, toplam sayı nerede duruyor?
+- `tests/json_check.hpp` dosyasına göz at: yazıcının çıktısını doğrulamak için neden ayrı, katı bir okuyucu yazdık?
+
+## 9. `cli/src/cli.cpp` ve `cli/main.cpp`
+
+`main.cpp` dört satır: argümanları `vector<string>` yapıp `run`'a verir. Asıl iş `cli.cpp`'de. `parseArgs` yalnızca argümanları yorumlar, `run` işi yapar. İkisini böldük çünkü `parseArgs`'ı dosya olmadan, `run`'ı da süreç başlatmadan test edebiliyoruz.
+
+Okurken bak:
+- `run` içindeki `std::vector<std::unique_ptr<IAnalysis>>`. Farklı analizler aynı arayüz arkasında bir döngüyle çalışır, yeni analiz eklemek tek satırdır.
+- `parseArgs`: `--json --max-issues 5` neden hata veriyor? Kodun hangi satırı bunu engelliyor?
+- Dosyanın sonundaki çıkış kodu döngüsü. Açık bir küp neden 1, olmayan bir dosya neden 2 veriyor?
+
+**Dene:**
+```bash
+for f in cube_binary open_cube flipped_face; do ./build/meshcheck data/$f.stl > /dev/null; echo "$f -> $?"; done
+./build/meshcheck yok.stl; echo $?
+./build/meshcheck; echo $?
+./build/meshcheck data/open_cube.stl --max-issues 0 --json - | grep -c boundary_edge
+```
+Son komut 2 basar, 0 değil. Hangi iki satır eşleşiyor? (Birincisi metric'in adı, ikincisi kısaltma bilgisi: `showing 0 of 4`.)
+
+## 10. Mutasyon deneyleri
 
 Kodu bilerek bozup hangi testin yakaladığına bakmak, testlerin neyi gerçekten ölçtüğünü anlamanın en hızlı yoludur. Aşağıdaki sonuçlar denendi. Her denemeden sonra değişikliği geri al (`git restore dosya`).
 
@@ -233,11 +263,15 @@ Kodu bilerek bozup hangi testin yakaladığına bakmak, testlerin neyi gerçekte
 | 4 | `topology.hpp`: `edgeKind` içinde `==` → `!=` | Çok sayıda test kırılır (EdgeKind, Statistics, Validation) |
 | 5 | `validation.hpp`: `degenerateRatio = 1e-6` → `0.0` | Yalnızca `Validation.ExtremeSliverIsDegenerate` kırılır |
 | 6 | `topology.cpp`: `wf[k] < wf[(k + 1) % 3]` → `>` | **Hiçbir test kırılmaz** |
+| 7 | `cli.cpp`: çıkış kodu döngüsünde `Warnings` koşulunu sil | `CliRun.MeshProblemsExitOne` ve üç test daha kırılır |
+| 8 | `cli.cpp`: `validationOptions.maxIssuesPerCode = opt.maxIssues;` satırını sil | İki `CliMaxIssues` testi kırılır |
+| 9 | `cli.cpp`: `if (!jsonToStdout)` koşulunu kaldır (metin hep basılsın) | `--json -` çıktısı JSON olmaktan çıkar, beş test kırılır |
+| 10 | `json_writer.hpp`: `utf8Length` içinde `b1 < 0xA0` → `b1 < 0x80` | `JsonWriter.InvalidUtf8BecomesReplacementCharacter` kırılır |
 
 Altıncısı düşünmeye değer: `forward` bayrağının mutlak anlamı (kenarı küçük indeksten büyüğe mi dolaşıyor) hiçbir testte kontrol edilmiyor, yalnızca iki kullanımın birbirine göre aynı mı zıt mı olduğuna bakılıyor. Bu bir test boşluğu mu, yoksa tüm mantık göreli olduğu için sorun değil mi? Kendi cevabını bul.
 
 3 numaralı deney bir örnek: test ilk yazıldığında ofset tam sayıydı ve orijine göre hesaplama da testi geçiyordu, yani test zayıftı. Zayıflık ancak kodu bozunca fark edildi ve test güçlendirildi. Mutasyon denemek bu yüzden değerlidir.
 
-## 10. Sonrası
+## 11. Sonrası
 
 Her şeyi bitirince kendi kendine şu soruyu sor: `meshcheck model.stl` çalıştığında, dosyanın baytları ekrandaki her sayıya hangi adımlardan geçerek ulaştı? Cevabı kâğıda çizebiliyorsan projeyi sahiplenmişsindir.
