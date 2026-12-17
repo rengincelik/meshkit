@@ -41,6 +41,21 @@ endif()
 add_executable(meshcheck cli/main.cpp)
 target_link_libraries(meshcheck PRIVATE meshkit_cli)
 
+# --- benchmark araci ---
+add_executable(meshbench tools/meshbench.cpp)
+target_link_libraries(meshbench PRIVATE meshkit_core)
+if(MSVC)
+  target_compile_options(meshbench PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(meshbench PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+
 # --- tests ---
 enable_testing()
 add_subdirectory(tests)
+
+# meshbench'in cokmedigini ve ayni sonucu verdigini kontrol eden duman testi
+add_test(NAME meshbench_smoke
+  COMMAND meshbench ${PROJECT_SOURCE_DIR}/data/cube_binary.stl --runs 3)
+set_tests_properties(meshbench_smoke PROPERTIES
+  PASS_REGULAR_EXPRESSION "triangles: +12.*volume: +1\\.000000")
