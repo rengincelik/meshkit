@@ -19,6 +19,7 @@ add_library(meshkit_core STATIC
   core/src/io_util.cpp
   core/src/stl_importer.cpp
   core/src/obj_importer.cpp
+  core/src/importer.cpp
   core/src/topology.cpp
   core/src/statistics.cpp
   core/src/validation.cpp)

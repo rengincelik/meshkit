@@ -11,7 +11,7 @@
 
 #include "meshkit/analysis/statistics.hpp"
 #include "meshkit/analysis/validation.hpp"
-#include "meshkit/io/stl_importer.hpp"
+#include "meshkit/io/importer.hpp"
 #include "meshkit/mesh/topology.hpp"
 #include "meshkit/report/json_writer.hpp"
 #include "meshkit/version.hpp"
@@ -92,7 +92,9 @@ std::optional<std::size_t> parseCount(std::string_view s) {
 } // namespace
 
 std::string usage() {
-    return "usage: meshcheck <file.stl> [options]\n"
+    return "usage: meshcheck <file.stl|file.obj> [options]\n"
+           "\n"
+           "The format is chosen by the file extension (.stl or .obj, any letter case).\n"
            "\n"
            "options:\n"
            "  --json <file|->     also write the report as JSON; '-' writes JSON to stdout\n"
@@ -202,7 +204,7 @@ int run(const std::vector<std::string>& args, std::ostream& out, std::ostream& e
 
     Timings timings;
     auto t0 = Clock::now();
-    auto mesh = loadStl(opt.inputPath);
+    auto mesh = loadMesh(opt.inputPath);
     timings.loadMs = msSince(t0);
     if (!mesh) {
         err << "error: " << mesh.error().message << "\n";

@@ -1,7 +1,7 @@
-// meshbench: bir STL dosyasi uzerinde yukleme, topoloji, istatistik ve dogrulama surelerini olcer.
+// meshbench: bir STL ya da OBJ dosyasi uzerinde yukleme, topoloji, istatistik ve dogrulama surelerini olcer.
 //
-//   meshbench <file.stl> [--runs N]     ayrintili rapor (varsayilan N = 5)
-//   meshbench <file.stl> --row          yalnizca bir markdown tablo satiri
+//   meshbench <file> [--runs N]     ayrintili rapor (varsayilan N = 5)
+//   meshbench <file> --row          yalnizca bir markdown tablo satiri
 //   meshbench --header                  markdown tablo basligi
 //
 // Her calisma dosyayi bastan yukler. Ilk calisma dosya onbellegini isitir, bu yuzden medyan
@@ -21,7 +21,7 @@
 
 #include "meshkit/analysis/statistics.hpp"
 #include "meshkit/analysis/validation.hpp"
-#include "meshkit/io/stl_importer.hpp"
+#include "meshkit/io/importer.hpp"
 #include "meshkit/mesh/topology.hpp"
 #include "meshkit/version.hpp"
 
@@ -71,7 +71,7 @@ const char* statusName(AnalysisStatus s) {
 
 bool runOnce(const std::filesystem::path& path, Timing& t, Fingerprint& fp, std::string& error) {
     auto t0 = Clock::now();
-    auto mesh = loadStl(path);
+    auto mesh = loadMesh(path);
     t.load = secondsSince(t0);
     if (!mesh) {
         error = mesh.error().message;
@@ -154,7 +154,7 @@ constexpr const char* kHeader =
     "|---|---|---|---|---|---|---|---|---|";
 
 void usage(std::ostream& os) {
-    os << "usage: meshbench <file.stl> [--runs N] [--row]\n"
+    os << "usage: meshbench <file> [--runs N] [--row]\n"
           "       meshbench --header\n";
 }
 

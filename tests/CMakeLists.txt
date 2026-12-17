@@ -5,6 +5,7 @@ add_executable(meshkit_tests
   test_result.cpp
   test_stl_importer.cpp
   test_obj_importer.cpp
+  test_importer.cpp
   test_topology.cpp
   test_statistics.cpp
   test_validation.cpp

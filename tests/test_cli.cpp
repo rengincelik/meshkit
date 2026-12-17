@@ -377,3 +377,61 @@ TEST(CliMaxIssues, DefaultKeepsEverythingForSmallMeshes) {
     EXPECT_EQ(countIssues(v, "boundary_edge"), 4u);
     EXPECT_EQ(countIssues(v, "issue_list_truncated"), 0u);
 }
+
+// --- OBJ ---
+
+TEST(CliObj, CleanObjCubeExitsZeroAndMatchesTheStlResult) {
+    auto obj = runCli({data("cube_quads.obj"), "--json", "-"});
+    auto stl = runCli({data("cube_binary.stl"), "--json", "-"});
+    EXPECT_EQ(obj.code, 0) << obj.err;
+    auto a = parseJson(obj.out);
+    auto b = parseJson(stl.out);
+    ASSERT_TRUE(a.has_value());
+    ASSERT_TRUE(b.has_value());
+    EXPECT_EQ(a->get("subject")->string, data("cube_quads.obj"));
+    for (const char* name : {"surface_area", "signed_volume", "edge_count", "welded_vertex_count"}) {
+        EXPECT_DOUBLE_EQ(metric(*analysis(*a, "statistics"), name), metric(*analysis(*b, "statistics"), name))
+            << name;
+    }
+    // OBJ vertex'leri zaten paylaşımlı, STL'de 36 çorba vertex'i var.
+    EXPECT_EQ(metric(*analysis(*a, "statistics"), "vertex_count"), 8.0);
+    EXPECT_EQ(metric(*analysis(*b, "statistics"), "vertex_count"), 36.0);
+}
+
+TEST(CliObj, OpenObjCubeExitsOne) {
+    auto r = runCli({data("open_cube.obj")});
+    EXPECT_EQ(r.code, 1) << r.out << r.err;
+    EXPECT_NE(r.out.find("boundary_edge_count = 4"), std::string::npos) << r.out;
+}
+
+TEST(CliObj, ExtensionIsCaseInsensitive) {
+    TempPath obj("CUBE.OBJ");
+    fs::copy_file(data("cube_quads.obj"), obj.str(), fs::copy_options::overwrite_existing);
+    auto r = runCli({obj.str()});
+    EXPECT_EQ(r.code, 0) << r.err;
+}
+
+TEST(CliObj, MalformedObjExitsTwoWithLineNumber) {
+    TempPath obj("broken.obj");
+    {
+        std::ofstream o(obj.str());
+        o << "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 7\n";
+    }
+    auto r = runCli({obj.str()});
+    EXPECT_EQ(r.code, 2);
+    EXPECT_NE(r.err.find("OBJ, line 4"), std::string::npos) << r.err;
+}
+
+TEST(CliObj, UnsupportedExtensionExitsTwoAndListsFormats) {
+    auto r = runCli({"model.ply"});
+    EXPECT_EQ(r.code, 2);
+    EXPECT_NE(r.err.find(".stl"), std::string::npos) << r.err;
+    EXPECT_NE(r.err.find(".obj"), std::string::npos) << r.err;
+    EXPECT_TRUE(r.out.empty());
+}
+
+TEST(CliObj, HelpMentionsBothFormats) {
+    auto r = runCli({"--help"});
+    EXPECT_NE(r.out.find(".obj"), std::string::npos);
+    EXPECT_NE(r.out.find(".stl"), std::string::npos);
+}
