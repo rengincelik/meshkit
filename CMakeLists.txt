@@ -29,8 +29,17 @@ else()
 endif()
 
 # --- cli ---
+add_library(meshkit_cli STATIC cli/src/cli.cpp)
+target_include_directories(meshkit_cli PUBLIC cli/include)
+target_link_libraries(meshkit_cli PUBLIC meshkit_core)
+if(MSVC)
+  target_compile_options(meshkit_cli PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(meshkit_cli PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+
 add_executable(meshcheck cli/main.cpp)
-target_link_libraries(meshcheck PRIVATE meshkit_core)
+target_link_libraries(meshcheck PRIVATE meshkit_cli)
 
 # --- tests ---
 enable_testing()

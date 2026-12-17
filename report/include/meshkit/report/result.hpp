@@ -12,6 +12,7 @@ enum class ErrorCode {
     MalformedFile,
     EmptyMesh,
     Cancelled,
+    InvalidArgument,   // komut satırı argümanı geçersiz (yalnızca CLI kullanır)
     Internal
 };
 
