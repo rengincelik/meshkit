@@ -16,6 +16,7 @@ target_link_libraries(meshkit_report INTERFACE tl::expected)
 # --- core ---
 add_library(meshkit_core STATIC
   core/src/version.cpp
+  core/src/io_util.cpp
   core/src/stl_importer.cpp
   core/src/topology.cpp
   core/src/statistics.cpp

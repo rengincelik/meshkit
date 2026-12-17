@@ -1,12 +1,13 @@
 #include "meshkit/io/stl_importer.hpp"
 
+#include "io_util.hpp"
+
 #include <bit>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <fstream>
 #include <limits>
 #include <optional>
 #include <string>
@@ -14,6 +15,10 @@
 
 namespace meshkit {
 namespace {
+
+using io::isSpace;
+using io::parseDouble;
+using io::stripBom;
 
 static_assert(std::endian::native == std::endian::little,
               "Binary STL okuyucu little-endian host varsayar");
@@ -37,8 +42,6 @@ float readF32(const char* p) {
     return v;
 }
 
-bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
-
 char lower(char c) {
     return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 }
@@ -49,14 +52,6 @@ bool iequals(std::string_view a, std::string_view b) {
         if (lower(a[i]) != lower(b[i])) return false;
     }
     return true;
-}
-
-std::string_view stripBom(std::string_view s) {
-    if (s.size() >= 3 && static_cast<unsigned char>(s[0]) == 0xEF &&
-        static_cast<unsigned char>(s[1]) == 0xBB && static_cast<unsigned char>(s[2]) == 0xBF) {
-        s.remove_prefix(3);
-    }
-    return s;
 }
 
 bool startsWithSolid(std::string_view b) {
@@ -125,14 +120,6 @@ private:
     std::string_view s_;
     std::size_t pos_ = 0;
 };
-
-bool parseDouble(std::string_view tok, double& out) {
-    if (!tok.empty() && tok.front() == '+') tok.remove_prefix(1);   // from_chars '+' kabul etmez
-    if (tok.empty()) return false;
-    const char* end = tok.data() + tok.size();
-    auto [ptr, ec] = std::from_chars(tok.data(), end, out);
-    return ec == std::errc{} && ptr == end && std::isfinite(out);
-}
 
 Result<TriangleMesh> parseAscii(std::string_view b) {
     Tokenizer t(b);
@@ -219,26 +206,9 @@ Result<TriangleMesh> parseStl(std::string_view bytes) {
 }
 
 Result<TriangleMesh> loadStl(const std::filesystem::path& path) {
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
-        return fail(ErrorCode::FileNotFound, "File not found: " + path.string());
-    }
-    if (!std::filesystem::is_regular_file(path, ec)) {
-        return fail(ErrorCode::FileReadFailed, "Not a regular file: " + path.string());
-    }
-
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file) return fail(ErrorCode::FileReadFailed, "Cannot open file: " + path.string());
-
-    const std::streamsize size = file.tellg();
-    if (size < 0) return fail(ErrorCode::FileReadFailed, "Cannot determine file size: " + path.string());
-    file.seekg(0, std::ios::beg);
-
-    std::string bytes(static_cast<std::size_t>(size), '\0');
-    if (size > 0 && !file.read(bytes.data(), size)) {
-        return fail(ErrorCode::FileReadFailed, "Read error: " + path.string());
-    }
-    return parseStl(bytes);
+    auto bytes = io::readFileBytes(path);
+    if (!bytes) return tl::unexpected(bytes.error());
+    return parseStl(*bytes);
 }
 
 } // namespace meshkit
