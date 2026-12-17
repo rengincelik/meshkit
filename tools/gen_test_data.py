@@ -80,6 +80,55 @@ def binary_from_tris(tris, header_text):
     return bytes(out)
 
 
+# Dis normale bakan (CCW) 6 dortgen, ayni kup. Fan ile (a,b,c),(a,c,d) uclemek FACES'in
+# ucgenlerini verir: alt, ust, on, arka, sol, sag.
+QUADS = [
+    (0, 3, 2, 1),
+    (4, 5, 6, 7),
+    (0, 1, 5, 4),
+    (3, 7, 6, 2),
+    (0, 4, 7, 3),
+    (1, 2, 6, 5),
+]
+QUAD_NORMALS = [(0, 0, -1), (0, 0, 1), (0, -1, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0)]
+
+
+def obj_vertices():
+    return [f"v {x} {y} {z}" for x, y, z in VERTS]
+
+
+def obj_quads(quads):
+    """Dortgenli kup: 8 paylasimli vertex, `f a b c d`."""
+    lines = ["# unit cube, 6 quads (meshkit test data)", "o cube"] + obj_vertices()
+    lines += ["f " + " ".join(str(i + 1) for i in q) for q in quads]
+    return "\n".join(lines) + "\n"
+
+
+def obj_negative_triangles():
+    """Ayni kup, ucgenlerle ve SADECE negatif (goreli) indekslerle."""
+    lines = ["# unit cube, triangles with relative indices"] + obj_vertices()
+    for f in FACES:
+        lines.append("f " + " ".join(str(i - len(VERTS)) for i in f))
+    return "\n".join(lines) + "\n"
+
+
+def obj_full_syntax():
+    """Gercek exporter'larin yazdigi cogu satir turu: yorum, mtllib, usemtl, g, s, vt, vn,
+    v/vt/vn yuzler, kose basina farkli bicimler. Geometri hala ayni kup."""
+    lines = ["# exported by some tool", "mtllib cube.mtl", "o Cube"] + obj_vertices()
+    lines += ["vt 0 0", "vt 1 0", "vt 1 1", "vt 0 1"]
+    lines += [f"vn {x} {y} {z}" for x, y, z in QUAD_NORMALS]
+    lines += ["g cube_group", "usemtl Material", "s off"]
+    for n, q in enumerate(QUADS, start=1):
+        a, b, c, d = (i + 1 for i in q)
+        # ilk iki yuz v/vt/vn, sonrakiler v//vn
+        if n <= 2:
+            lines.append(f"f {a}/1/{n} {b}/2/{n} {c}/3/{n} {d}/4/{n}")
+        else:
+            lines.append(f"f {a}//{n} {b}//{n} {c}//{n} {d}//{n}")
+    return "\n".join(lines) + "\n"
+
+
 if __name__ == "__main__":
     data = Path(__file__).resolve().parent.parent / "data"
     data.mkdir(exist_ok=True)
@@ -106,4 +155,10 @@ if __name__ == "__main__":
         ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
     ]
     (data / "non_manifold.stl").write_bytes(binary_from_tris(book, "three triangles sharing one edge"))
+    # --- OBJ ---
+    (data / "cube_quads.obj").write_text(obj_quads(QUADS))
+    (data / "cube_negative.obj").write_text(obj_negative_triangles())
+    (data / "cube_full_syntax.obj").write_text(obj_full_syntax())
+    # ust yuz (QUADS[1]) yok: 4 boundary kenar, STL'deki open_cube ile ayni
+    (data / "open_cube.obj").write_text(obj_quads(QUADS[:1] + QUADS[2:]))
     print("written to", data)
