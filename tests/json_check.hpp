@@ -18,11 +18,15 @@ struct JsonValue {
     double number = 0.0;
     std::string string;
     std::vector<JsonValue> array;
-    std::vector<std::pair<std::string, JsonValue>> object;
+    // Nesne: anahtarlar ve değerler paralel iki vektörde. std::vector<std::pair<std::string,
+    // JsonValue>> kendi içinde tamamlanmamış bir tür taşırdı; GCC buna izin verir ama clang
+    // (libstdc++ ile) derlemez.
+    std::vector<std::string> objectKeys;
+    std::vector<JsonValue> object;
 
     const JsonValue* get(std::string_view key) const {
-        for (const auto& kv : object)
-            if (kv.first == key) return &kv.second;
+        for (std::size_t i = 0; i < objectKeys.size(); ++i)
+            if (objectKeys[i] == key) return &object[i];
         return nullptr;
     }
     bool isNull() const { return type == Type::Null; }
@@ -240,7 +244,8 @@ private:
             skipWs();
             auto val = parseValue(depth + 1);
             if (!val) return std::nullopt;
-            v.object.emplace_back(std::move(*key), std::move(*val));
+            v.objectKeys.push_back(std::move(*key));
+            v.object.push_back(std::move(*val));
             skipWs();
             if (atEnd()) return std::nullopt;
             if (peek() == ',') {
