@@ -1,8 +1,10 @@
 # meshkit
 
-A small C++20 library and command-line tool that loads triangle meshes (STL) and analyzes their geometry and topology. Everything is written from scratch: file parsing, vertex welding, edge adjacency, and the geometric measurements. The only dependencies are GoogleTest and `tl::expected`, and both are fetched by CMake.
+![CI](https://github.com/rengincelik/meshkit/actions/workflows/ci.yml/badge.svg)
 
-**Status: early development.** The core pipeline works end to end (load, build topology, compute statistics, validate). JSON reports and CLI options work too. OBJ import and a 3D viewer are planned. See the [roadmap](docs/ROADMAP.md).
+A small C++20 library and command-line tool that loads triangle meshes (STL and OBJ) and analyzes their geometry and topology. Everything is written from scratch: file parsing, vertex welding, edge adjacency, and the geometric measurements. The only dependencies are GoogleTest and `tl::expected`, and both are fetched by CMake.
+
+**Status: early development.** The core pipeline works end to end (load, build topology, compute statistics, validate). JSON reports, CLI options and both file formats work. A 3D viewer is planned. See the [roadmap](docs/ROADMAP.md).
 
 ```text
 $ meshcheck data/cube_binary.stl
@@ -48,7 +50,7 @@ $ meshcheck data/open_cube.stl
 ## Usage
 
 ```text
-meshcheck <file.stl> [--json <file|->] [--max-issues N] [--help] [--version]
+meshcheck <file.stl|file.obj> [--json <file|->] [--max-issues N] [--help] [--version]
 ```
 
 - `--json FILE` also writes the report as JSON. `--json -` writes JSON to stdout and suppresses the text report, so it can be piped into other tools.
@@ -94,6 +96,7 @@ Numbers are written so that reading them back gives exactly the same double. NaN
 ## What it does today
 
 - **STL import**, ASCII and binary. The format is detected from the file size (`84 + 50 × triangles`), not from the header, because many exporters write `solid` at the start of binary files. Truncated files, NaN/Inf coordinates and malformed facets return an error instead of crashing.
+- **OBJ import**: vertices (`v`) and faces (`f`) with all four reference forms (`a`, `a/t`, `a//n`, `a/t/n`), negative (relative) indices, and polygons, which are fan-triangulated keeping their winding. Texture coordinates, normals, groups, materials, lines and points are ignored. Errors name the line (`OBJ, line 12: ...`). The format is chosen by the file extension (`.stl` or `.obj`, any letter case), never guessed from the content. Fan triangulation is only correct for convex, planar polygons; a concave polygon is triangulated wrongly.
 - **Topology**: STL stores every triangle with its own three vertices, so the first step welds coincident vertices (spatial hash grid, tolerance relative to the model size) and builds an edge table that records which faces use each edge and in which direction.
 - **Statistics**: counts, bounding box, surface area and signed volume. The volume is only reported when the mesh is closed and consistently oriented; otherwise the tool says why it is not reported (for example `4 boundary edge(s)`) instead of printing a meaningless number.
 - **Validation**: finds open (boundary) edges, non-manifold edges, inconsistently oriented faces (a flipped triangle), degenerate triangles and separate connected components. Every issue carries its location (edge or face index), and the totals stay exact even when the issue list is capped. It also reports the Euler characteristic, so a sphere-like surface gives 2 and a torus gives 0.
@@ -111,7 +114,7 @@ More detail, including how welding, the edge table, the volume calculation and t
 
 ## Build and test
 
-Requirements: CMake 3.24+, a C++20 compiler, and network access on the first configure (dependencies are fetched with `FetchContent`). Developed and tested with GCC 13 on Linux.
+Requirements: CMake 3.24+, a C++20 compiler, and network access on the first configure (dependencies are fetched with `FetchContent`). Developed and tested with GCC 13 and Clang 18 on Linux. A GitHub Actions workflow builds and tests with both on every push (it has not run on GitHub yet at the time of writing).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -120,7 +123,7 @@ ctest --test-dir build --output-on-failure
 ./build/meshcheck data/cube_binary.stl
 ```
 
-The test suite (143 GoogleTest tests, plus a smoke test for `meshbench`) covers the importer, topology, statistics, validation, the JSON writer, the command line and the error paths. It uses known geometry: a unit cube (area 6, volume 1), a tetrahedron, scaled and offset copies, and a torus, and deliberately broken meshes (open, flipped face, non-manifold edge, degenerate triangle, NaN coordinates, truncated files).
+The test suite (181 GoogleTest tests, plus a smoke test for `meshbench`) covers the importers, topology, statistics, validation, the JSON writer, the command line and the error paths. It uses known geometry: a unit cube (area 6, volume 1), a tetrahedron, scaled and offset copies, and a torus, and deliberately broken meshes (open, flipped face, non-manifold edge, degenerate triangle, NaN coordinates, truncated files).
 
 ## Performance
 
@@ -154,14 +157,14 @@ Numbers on real CAD and scan files are still missing. Run `meshbench` on a few r
 
 ```text
 report/   meshkit_report   result types (Result, Issue, Metric, AnalysisResult) and the JSON writer, no mesh code
-core/     meshkit_core     math, mesh, STL importer, topology, analyses
+core/     meshkit_core     math, mesh, STL and OBJ importers, topology, analyses
 cli/      meshkit_cli      argument parsing and `run()`, plus the thin `meshcheck` main
 tools/    meshbench        benchmark tool, plus scripts that generate test and benchmark data
 tests/                     GoogleTest suite and shared fixtures
-data/                      small STL test files (generated by tools/gen_test_data.py)
+data/                      small STL and OBJ test files (generated by tools/gen_test_data.py)
 docs/                      architecture notes and roadmap
 ```
 
 ## Roadmap
 
-Next up: OBJ import and benchmark numbers on real files. After that: an OpenGL viewer that highlights the problems the validation finds, and mesh quality metrics. Details in [docs/ROADMAP.md](docs/ROADMAP.md).
+The command-line tool is feature-complete for now. Next up: benchmark numbers on real files. After that: an OpenGL viewer that highlights the problems the validation finds, and mesh quality metrics. Details in [docs/ROADMAP.md](docs/ROADMAP.md).

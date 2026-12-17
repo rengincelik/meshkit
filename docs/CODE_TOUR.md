@@ -36,6 +36,8 @@ Dört çıktıyı yan yana oku. Hangi sayı neden değişti? Cevabı bulamazsan 
 | 8 | `report/include/meshkit/report/json_writer.hpp` | 45 dk | sayı ve metin nasıl JSON olur |
 | 9 | `cli/src/cli.cpp` + `cli/main.cpp` | 45 dk | argümanlar, çıkış kodları, her şeyin birleştiği yer |
 | 10 | `tests/*.cpp` | okurken | beklenen değerler nereden geliyor |
+| 11 | `tools/meshbench.cpp` | 30 dk | isteğe bağlı: süre ölçümü |
+| 12 | `core/src/obj_importer.cpp` + `core/include/meshkit/io/importer.hpp` | 60 dk | ikinci biçim, arayüzün şekli |
 
 Testleri her dosyadan sonra yanında oku: örneğin topolojiyi okuduktan sonra `tests/test_topology.cpp`.
 
@@ -267,6 +269,10 @@ Kodu bilerek bozup hangi testin yakaladığına bakmak, testlerin neyi gerçekte
 | 8 | `cli.cpp`: `validationOptions.maxIssuesPerCode = opt.maxIssues;` satırını sil | İki `CliMaxIssues` testi kırılır |
 | 9 | `cli.cpp`: `if (!jsonToStdout)` koşulunu kaldır (metin hep basılsın) | `--json -` çıktısı JSON olmaktan çıkar, beş test kırılır |
 | 10 | `json_writer.hpp`: `utf8Length` içinde `b1 < 0xA0` → `b1 < 0x80` | `JsonWriter.InvalidUtf8BecomesReplacementCharacter` kırılır |
+| 11 | `obj_importer.cpp`: fan'da `{refs[0], refs[k], refs[k + 1]}` → `{refs[0], refs[k + 1], refs[k]}` | Çok sayıda `ObjParse` testi kırılır (hacim işaret değiştirir) |
+| 12 | `obj_importer.cpp`: negatif indekste `vertexCount + idx` → `vertexCount + idx + 1` | Üç test kırılır (negatif indeks testleri ve `cube_negative.obj`) |
+| 13 | `obj_importer.cpp`: dosya sonu kontrolünde `>` → `>=` | Çok sayıda test kırılır: geçerli bir dosyada en büyük indeks vertex sayısına eşittir |
+| 14 | `obj_importer.cpp`: `0` indeksi hatasını sil | Yalnızca `ObjParse.ErrorsCarryTheLineNumber` kırılır |
 
 Altıncısı düşünmeye değer: `forward` bayrağının mutlak anlamı (kenarı küçük indeksten büyüğe mi dolaşıyor) hiçbir testte kontrol edilmiyor, yalnızca iki kullanımın birbirine göre aynı mı zıt mı olduğuna bakılıyor. Bu bir test boşluğu mu, yoksa tüm mantık göreli olduğu için sorun değil mi? Kendi cevabını bul.
 
@@ -289,6 +295,47 @@ python3 tools/gen_bench_data.py data/bench
 ```
 İkisinin `topology` satırını karşılaştır. Aynı mesh, aynı üçgenler; fark yalnızca yüzlerin sırası. Neden bu kadar fark ediyor? (İpucu: welding hash grid'e, kenar tablosu sıralamaya dayanıyor. Bellekte birbirine yakın erişimler ne kazandırır?) Bu bir ölçüm sorusu: cevabı tahmin etmeden önce `perf` ya da `gprof` ile bak.
 
-## 12. Sonrası
+## 12. `obj_importer.cpp` ve `importer.hpp`
+
+Önce `stl_importer.cpp`'yi (bölüm 4) bitir, sonra bunu oku. İki dosyayı yan yana tutmak asıl dersi verir: iki biçim neresinde benzer, neresinde farklı?
+
+**Okurken bak:**
+- `parseObj` içindeki iç döngü: mantıksal satır nasıl oluşuyor? (`\` ile biten satırlar bir sonrakiyle birleşiyor, `joined` tamponu yalnızca o durumda kullanılıyor.)
+- `f` işleme: köşe başvurusu `parseVertexRef` ile okunuyor, negatif indeks hemen, pozitif indeks dosya sonunda kontrol ediliyor (`maxPositive`, `maxPositiveLine`).
+- Fan: `{refs[0], refs[k], refs[k + 1]}`.
+- `importer.hpp`: hangi metot sanal, hangisi değil, neden?
+
+**Kendine sor**
+
+<details><summary>Negatif indeks neden hemen çözülüyor da pozitif indeks dosya sonunda kontrol ediliyor?</summary>
+Negatif indeks "şimdiye kadar tanımlananlara göre" demektir: yüzün yazıldığı andaki vertex sayısı bilinmeden anlamı yoktur, sonra çözmek mümkün değildir. Pozitif indeks ise mutlaktır ve vertex'ten önce yazılmış bir yüzde de geçerli olabilir. Dosya bitmeden "aralık dışı" demek doğru olmaz. Tek sayaçla (en büyük pozitif indeks ve satırı) hem doğru kontrol hem iyi hata mesajı sağlanıyor, her yüz için satır numarası saklamak gerekmiyor.
+</details>
+
+<details><summary>Fan üçgenleme dönüş yönünü neden koruyor, ne zaman yanlış?</summary>
+<code>(v0, vi, vi+1)</code> üçgenlerinin hepsi çokgenle aynı yöne döner, yani dışa bakan bir dörtgen iki dışa bakan üçgen olur. Çokgen dışbükey değilse bazı üçgenler çokgenin dışına taşar ve alan yanlış çıkar; <code>v0</code> içbükey bir köşedeyse ters yönlü üçgenler bile oluşur. Dışbükey ve düzlemsel olmayan çokgenler için ear clipping gerekir.
+</details>
+
+<details><summary><code>IMeshImporter::load</code> neden sanal değil?</summary>
+Dosyayı okumanın biçimle ilgisi yok: iki importer için de aynı. Sanal yapsaydık aynı kodu iki yerde yazardık ya da birini diğerine bağımlı yapardık. Sanal olan tek şey biçime özgü kısım, yani <code>parse</code>. Bu kalıba "şablon metot" denir.
+</details>
+
+<details><summary>Arayüz neden OBJ'den önce yazılmadı?</summary>
+Tek biçimle neye ihtiyaç duyulacağı bilinmiyordu. İkinci biçim gelince ortak olan (dosyayı okumak, uzantıya göre seçmek) ve farklı olan (ayrıştırma) açıkça ayrıldı. Önceden yazılsaydı büyük olasılıkla yanlış şekilde olurdu.
+</details>
+
+**Dene**
+```bash
+for f in cube_quads cube_negative cube_full_syntax; do ./build/meshcheck data/$f.obj | grep -E "vertex_count|surface_area|signed_volume"; done
+./build/meshcheck data/cube_binary.stl | grep -E "vertex_count"
+```
+İki biçimde `vertex_count` neden 8 ve 36, ama `welded_vertex_count` ikisinde de 8?
+
+```bash
+printf 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n' > bad.obj; ./build/meshcheck bad.obj; echo $?
+./build/meshcheck model.ply; echo $?
+```
+Hata mesajlarını oku: hangisi satır numarası söylüyor, hangisi desteklenen biçimleri sayıyor, çıkış kodu kaç?
+
+## 13. Sonrası
 
 Her şeyi bitirince kendi kendine şu soruyu sor: `meshcheck model.stl` çalıştığında, dosyanın baytları ekrandaki her sayıya hangi adımlardan geçerek ulaştı? Cevabı kâğıda çizebiliyorsan projeyi sahiplenmişsindir.

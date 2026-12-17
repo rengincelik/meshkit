@@ -15,9 +15,9 @@ Her dilim (slice) bittiğinde önce `ctest` yeşil olmalı, sonra commit atılı
 | 5 | Validation | ✅ bitti | Konumlu sorun listesi: açık kenar, non-manifold, ters yüz, çökmüş üçgen, bağlı parçalar |
 | 6 | JSON + CLI | ✅ bitti | `--json`, `--max-issues`, çıkış kodları, `meshkit_cli` kütüphanesi |
 | 7 | Benchmark | ✅ bitti (gerçek dosya hariç) | `meshbench` aracı, sentetik 1M üçgenlik ölçümler, README tablosu |
-| 8 | OBJ importer | ☐ | `v` / `f` okuma, çokgenleri üçgenleme |
+| 8 | OBJ importer | ✅ bitti | `v` / `f` okuma, çokgenleri üçgenleme, `IMeshImporter`, `loadMesh`, CI |
 
-Şu anki toplam: 143 GoogleTest testi ve `meshbench` için bir duman testi, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan, mesh'i doğrulayan ve sonucu JSON ile çıkış koduna döken çalışan bir araç var.
+Şu anki toplam: 181 GoogleTest testi ve `meshbench` için bir duman testi, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan, mesh'i doğrulayan ve sonucu JSON ile çıkış koduna döken çalışan bir araç var.
 
 ## Sıradaki dilimler
 
@@ -58,16 +58,28 @@ Sapmalar ve eksikler:
 - Önceki README'deki "~0,52 s topoloji" sayısı bu makinede tekrar edilemedi. Aynı koddan farklı oturumlarda 0,7–1,0 s ölçüldü, o sayı daha hızlı bir oturumdan gelmişti. Tablo yeni ölçümle değiştirildi ve ±%30 oynadığı yazıldı.
 - Topoloji içinde welding ile kenar tablosunun payı ayrıca profillenmedi. Hızlandırma gerekirse ilk iş profil çıkarmak.
 
-### Slice 8: OBJ importer
+### Slice 8: OBJ importer (bitti)
 
-- Yalnızca `v` ve `f`. Çokgenler fan ile üçgenlenir, negatif indeksler desteklenir.
-- İkinci importer geldiği için bu noktada ortak `IMeshImporter` arayüzü çıkarılır (ikinci örnek olmadan yazılmadı).
+Yapılanlar: `parseObj`/`loadObj` (`v` ve `f`; `a`, `a/t`, `a//n`, `a/t/n`; negatif indeks; fan üçgenleme), `IMeshImporter` + `StlImporter` + `ObjImporter`, uzantıya göre `loadMesh`, CLI ve `meshbench` OBJ okuyor, GitHub Actions workflow'u. Detay: [ARCHITECTURE.md](ARCHITECTURE.md) §4.1b.
+
+Kararlar ve sapmalar:
+- `IMeshImporter` OBJ gelince çıkarıldı, planlandığı gibi. Şekli: `name`, `extensions`, sanal `parse`, sanal olmayan `load` (dosya okumak ortak).
+- **Davranış değişikliği:** uzantı tanınmıyorsa (`model.bin`, uzantısız) artık hata veriliyor. Eskiden her dosya adı STL sayılırdı. İçerik tahmini yapılmıyor. İstenirse `--format stl|obj` bayrağı eklenebilir, şimdilik eklenmedi.
+- Pozitif indeks vertex'ten önce yazılabilir (dosya sonunda kontrol), negatif indeks yüzün yazıldığı andaki sayıya göre çözülür.
+- `vt`, `vn`, grup, malzeme, çizgi ve nokta yok sayılıyor (hata değil).
+- Fan üçgenleme içbükey çokgende yanlış. Gerçek exporter dosyalarında nadir, ama bilinen bir sınır. Düzeltmek (ear clipping) ayrı bir iş.
+- Slice 6'dan kalma bir test yardımcısı (`tests/json_check.hpp`) clang'da derlenmiyordu; CI için clang'ı denerken yakalandı ve düzeltildi.
+- Ortak dosya okuma ve sayı ayrıştırma `core/src/io_util` içine taşındı (davranış değişmeden, ayrı commit).
+
+Eksik: gerçek dünyadan OBJ dosyalarıyla deneme yok. Testler elle yazılmış ve üretilmiş dosyalara dayanıyor. Birkaç gerçek OBJ (Blender, CAD exporter'ları, `v` satırında renk olanlar) ile `meshcheck` çalıştırmak açık iş.
 
 ## Aşamalar
 
 ### MVP: çekirdek + CLI (Slice 1-8)
 
 Bitti sayılır: `meshcheck model.stl` anlamlı bir rapor veriyor, `--json` ile makine okur çıktı üretiyor, STL ve OBJ okunuyor, testler yeşil, README güncel. MVP tek başına portfolyoya girebilecek kalitede olmalı.
+
+**Durum: MVP'nin kodu tamam** (Slice 1-8). Kalan iki şey kod değil, doğrulama: gerçek STL ve OBJ dosyalarıyla ölçüm ve deneme, ve CI'nin GitHub'da ilk kez yeşil çalışması.
 
 ### v1: görsel katman
 
@@ -103,7 +115,7 @@ Kullanıcı onaylı mesh onarımı, self-intersection tespiti, hacim mesh'leri (
 
 ## Açık sorular
 
-- **CI:** GitHub Actions ile derleme + `ctest` eklemek (Slice 6'dan sonra iyi bir zaman). README'ye rozet portfolyoda iyi görünür.
+- **CI:** workflow yazıldı (g++ ve clang++, ubuntu-24.04) ve aynı adımlar yerelde iki derleyiciyle denendi, ama GitHub'da henüz çalışmadı. İlk push'tan sonra Actions sekmesine bak. README'deki rozet o zamana kadar "no status" gösterir.
 - **Lisans:** henüz seçilmedi.
 - **C++23:** `std::expected` desteği GCC 12+, Clang 16+, MSVC 19.33+ ile oturdu, geçiş ne zaman yapılacak? (`result.hpp` içindeki tek alias değişir.)
 - **Gerçek test dosyaları:** benchmark ve validation için birkaç gerçek STL (farklı kaynaklardan, bozuk olanlar dahil) toplanacak.

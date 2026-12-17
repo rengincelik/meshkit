@@ -2,7 +2,7 @@
 
 Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md), güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
 
-Not: bu belge Slice 7 bitmiş haliyle güncel (STL importer, topoloji, statistics, validation, JSON çıktısı, CLI seçenekleri ve benchmark aracı çalışıyor).
+Not: bu belge Slice 8 bitmiş haliyle güncel (STL ve OBJ importer, topoloji, statistics, validation, JSON çıktısı, CLI seçenekleri, benchmark aracı ve CI çalışıyor).
 
 ## 1. Büyük resim
 
@@ -10,8 +10,8 @@ Bir dosya şu yoldan geçer:
 
 ```mermaid
 flowchart LR
-    A["STL dosyası"] --> B["loadStl / parseStl"]
-    B --> C["TriangleMesh<br/>(ham üçgen çorbası)"]
+    A["STL ya da OBJ dosyası"] --> B["loadMesh<br/>(uzantıya göre IMeshImporter)"]
+    B --> C["TriangleMesh<br/>(ham mesh)"]
     C --> D["buildTopology"]
     D --> E["MeshTopology<br/>(birleşik vertex + kenar tablosu)"]
     C --> F["IAnalysis<br/>(Statistics, Validation)"]
@@ -24,7 +24,7 @@ flowchart LR
 
 Özetle:
 
-1. **İçe aktarma** dosyayı okur ve ham `TriangleMesh` üretir.
+1. **İçe aktarma** dosyayı uzantısına göre bir importer'a verir (`.stl` ya da `.obj`) ve ham `TriangleMesh` üretir.
 2. **Topoloji** hangi vertex'lerin aslında aynı nokta olduğunu ve hangi yüzlerin hangi kenarı paylaştığını bulur.
 3. **Analizler** mesh'i ve topolojiyi salt okunur kullanır, sonuçları `AnalysisResult` olarak verir.
 4. **CLI** analizleri bir `Report`'ta toplar, metin ve/veya JSON olarak yazdırır, sonuca göre çıkış kodunu belirler.
@@ -36,7 +36,7 @@ Hiçbir adım bir önceki adımın verisini değiştirmez. Mesh yüklendikten so
 | Modül | CMake hedefi | Klasör | Ne yapar |
 |---|---|---|---|
 | report | `meshkit_report` (INTERFACE) | `report/` | `Result<T>`, `Error`, `Issue`, `Metric`, `AnalysisResult`, `Report` ve JSON yazıcı (`json_writer.hpp`). Mesh'i bilmez. |
-| core | `meshkit_core` (STATIC) | `core/` | `Vec3`, `TriangleMesh`, STL importer, `buildTopology`, analizler |
+| core | `meshkit_core` (STATIC) | `core/` | `Vec3`, `TriangleMesh`, `IMeshImporter` ile STL ve OBJ importer, `buildTopology`, analizler |
 | cli | `meshkit_cli` (STATIC) + `meshcheck` | `cli/` | Argüman ayrıştırma ve `run()` (`meshkit_cli`), dört satırlık `main.cpp` (`meshcheck`) |
 | bench | `meshbench` | `tools/` | Süre ve bellek ölçümü. Yalnızca `core`'a bağlı, ürünün parçası değil. |
 | tests | `meshkit_tests` | `tests/` | GoogleTest |
@@ -110,6 +110,19 @@ Binary STL şu düzende: 80 bayt başlık, 4 bayt üçgen sayısı `n`, sonra he
 **Format tespiti:** dosya boyutu `84 + 50 × n` ise binary'dir. Başlığa bakılmaz, çünkü bazı CAD programları binary dosyanın başlığını `solid` ile yazar ve ASCII'ye benzetir. Boyut tutmazsa ve metin `solid` ile başlıyorsa ASCII sayılır, hiçbiri değilse `MalformedFile` döner.
 
 Küp için: 12 üçgen × 3 = **36 ham vertex**, 12 yüz. Dosyadaki normaller okunmaz, gerekirse vertex'lerden hesaplanır.
+
+### 4.1b OBJ importer (`core/src/obj_importer.cpp`) ve `IMeshImporter`
+
+Aynı küp OBJ'de şöyle yazılır: 8 `v` satırı ve 6 dörtgen `f a b c d`. İki fark önemli:
+
+- **Vertex'ler zaten paylaşımlı.** Küp 36 değil 8 ham vertex ile gelir ve yüzler bu listeye indeksle bakar. Topoloji yine de çalışır (aynı konumdaki ayrı vertex'ler varsa birleştirir), yani iki biçim aynı sonuca varır. `ObjLoad.ObjCubeAndStlCubeAgreeAfterTopology` testi 8 birleşik vertex, 18 kenar, alan 6 ve hacim 1'i iki biçim için karşılaştırır.
+- **Çokgenler üçgenlenir.** Dörtgen `(a, b, c, d)` fan ile `(a, b, c)` ve `(a, c, d)` olur. Dönüş yönü korunur, yoksa hacim negatif çıkardı. Fan yalnızca dışbükey ve düzlemsel çokgende doğrudur; içbükey çokgen yanlış üçgenlenir ve bu bilinen bir sınırdır.
+
+Köşe başvurusu `a`, `a/t`, `a//n` ya da `a/t/n` olabilir ve yalnızca `a` okunur. **Negatif indeks** "şimdiye kadar tanımlanan son vertex'ten geriye" demektir, yüzün yazıldığı andaki vertex sayısına göre çözülür (`-1` en son vertex). **Pozitif indeks** vertex'ten önce yazılmış bir yüzde de geçerlidir, bu yüzden aralık kontrolü dosya sonunda yapılır ve hata, en kötü indeksi içeren satırı söyler. Tek sayaç yeterli: en büyük pozitif indeks ve satırı.
+
+Yok sayılanlar hata değildir: `vt`, `vn`, `vp`, `g`, `o`, `s`, `usemtl`, `mtllib`, `l`, `p` ve tanınmayan her anahtar kelime. Satır sonu `\` ile satır birleştirme, `#` yorumları, CRLF, tab ve BOM desteklenir. Hatalar `OBJ, line N: ...` biçimindedir; yüz yoksa `EmptyMesh`, hiç `v`/`f` satırı yoksa (OBJ olmayan bir dosya) `MalformedFile` döner.
+
+**`IMeshImporter` neden şimdi?** İlk karar belgesinde ve Slice 2'de arayüz bilerek yazılmadı: tek biçimle neye ihtiyaç duyacağı bilinemezdi. OBJ gelince şekli belli oldu. Biçime özgü olan yalnızca baytları ayrıştırmaktır (`parse`); dosyayı okumak ortaktır, o yüzden `load` sanal değildir ve `readFileBytes` ile `parse`'ı çağırır. `loadMesh(yol)` uzantıya bakıp doğru importer'ı seçer. İçerik tahmin edilmez: `.stl` adlı bir dosya STL olmak zorundadır, uzantı tanınmıyorsa `UnsupportedFormat` döner ve desteklenenleri sayar. (Slice 7'ye kadar her dosya adı STL sayılıyordu; bu tek davranış değişikliği.)
 
 ### 4.2 Welding (`core/src/topology.cpp`)
 
@@ -233,8 +246,9 @@ Her analiz `AnalysisContext{mesh, topology, stop, progress}` alır. Uzun döngü
 | C++23 + `std::expected` | C++20 + `tl::expected` | Standart kütüphane desteği derleyiciye ve platforma göre değişiyor. Geçiş tek bir alias değişikliği (`result.hpp`). |
 | Dahili birim metre (SI) | Birimsiz `model_units` | STL/OBJ'de birim bilgisi yok. Birim bilinmiyorsa "metre" demek yalan olur. Kullanıcı seçimli ölçek çarpanı sonra eklenebilir. |
 | Ortak `Geometry` arayüzü ve hiyerarşi | Yalnızca `TriangleMesh` | İkinci tür gelmeden arayüzün neye ihtiyacı olduğu bilinmez. Erken soyutlama kaçınıldı. |
+| Importer arayüzü baştan | `IMeshImporter` OBJ gelince (Slice 8) | STL tek başına arayüzün şeklini belirlemezdi. İkinci kullanım gelince ortak olan (dosyayı okumak) ve farklı olan (baytları ayrıştırmak) belli oldu. |
 | `meshId` / `meshVersion` | Yok | Mesh yüklendikten sonra değişmiyor (immutable). Düzenleme/onarım gelince eklenecek. |
-| Assimp, Eigen | Kullanılmıyor | Özel importer'lar yazılıyor, matematik küçük bir `Vec3` ile yetiyor. |
+| Assimp, Eigen | Kullanılmıyor | Özel importer'lar yazıldı (STL, OBJ), matematik küçük bir `Vec3` ile yetiyor. |
 | Çıkış kodu: "1 uyarı, 2 hata" | 0 temiz, 1 mesh'te sorun (uyarı ya da hata), 2 araç hatası | Betiğin "mesh sorunlu" ile "araç çalışamadı" durumlarını ayırabilmesi gerekir. Argümansız çağrı da artık 2 (kullanım hatası). |
 | Önce pencere (dikey dilim 1) | Önce çekirdek + CLI | Sonradan verilen "core-first" kararı: görüntüleyici en sona kaldı. |
 | İptal/ilerleme "ileride" | Baştan arayüzde | Sonradan eklemek tüm analizlerin imzasını değiştirmek demek. |
@@ -244,17 +258,21 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 
 ## 7. Test stratejisi
 
-143 GoogleTest testi ve bir duman testi (Slice 7 sonunda), `ctest --test-dir build` ile çalışır:
+181 GoogleTest testi ve bir duman testi (Slice 8 sonunda), `ctest --test-dir build` ile çalışır:
 
 | Dosya | Ne test eder |
 |---|---|
 | `test_vec3.cpp`, `test_result.cpp` | temel matematik, hata tipleri |
 | `test_stl_importer.cpp` | format tespiti, ASCII/binary eşitliği, bozuk ve kesik dosyalar, NaN, CRLF, büyük/küçük harf |
+| `test_obj_importer.cpp` | küp (üçgen, dörtgen, negatif indeks, tam sözdizimi), fan yönü ve altıgen alanı, dört köşe başvuru biçimi, sonradan tanımlanan vertex'e pozitif başvuru, yok sayılan satırlar, boşluk/CRLF/BOM/`\` varyantları, kullanılmayan vertex bbox'ı bozmaz, tekrarlanan indeks, hata mesajları ve satır numaraları, OBJ küpü ile STL küpünün aynı sonuç vermesi |
+| `test_importer.cpp` | uzantı eşleştirme (büyük/küçük harf), bilinmeyen uzantı, `load` ile `parse` uyumu, yanlış uzantı |
 | `test_topology.cpp` | küp (8 vertex, 18 kenar, Euler), tolerans ve ölçek bağımsızlığı, açık/ters/non-manifold/çökmüş yüz, `edgeKind` |
 | `test_statistics.cpp` | küp, tetrahedron ve simit (alan, hacim), ölçek, uzak ofset, açık mesh, iptal, ilerleme |
 | `test_validation.cpp` | temiz küp/tetrahedron/simit, açık küp, ters yüz, non-manifold, çökmüş ve sıfır alanlı üçgen, ayrı bileşenler, issue sınırı, iptal, ilerleme, `statistics` ile tutarlılık |
 | `test_json_writer.cpp` | birebir beklenen çıktı (kompakt ve girintili), enum adları, sayıların tam gidiş-dönüşü, NaN/sonsuz → `null`, kaçışlar, UTF-8 (geçerli ve geçersiz diziler), gerçek küp raporu |
-| `test_cli.cpp` | argüman ayrıştırma (geçerli ve hatalı her durum), çıkış kodları, `--json -` ve `--json dosya`, yazılamayan yol, `--max-issues` |
+| `test_cli.cpp` | argüman ayrıştırma (geçerli ve hatalı her durum), çıkış kodları, `--json -` ve `--json dosya`, yazılamayan yol, `--max-issues`, OBJ (çıkış kodları, STL ile aynı sayılar, `.OBJ`, bozuk OBJ'de satır numarası, desteklenmeyen uzantı) |
+
+Testler GCC 13 ve Clang 18 ile derlenip çalıştırıldı. `.github/workflows/ci.yml` aynı adımları (Release derleme, `ctest`) her push ve pull request'te iki derleyiciyle koşturur.
 
 `tests/json_check.hpp` testler için yazılmış küçük ve katı bir JSON okuyucudur. Yazıcının çıktısını string karşılaştırmasıyla değil, bağımsız bir okuyucuyla doğrulamak için var; okuyucunun kendisi de kötü girdileri reddettiği testle doğrulanır. Üretim kodunda kullanılmaz.
 
@@ -262,7 +280,7 @@ Beklenen değerler bağımsız bilinen geometriden gelir (küp: alan 6, hacim 1;
 
 `tools/gen_bench_data.py` büyük (yaklaşık 1M üçgen) sentetik dosyalar üretir; bunlar repoya girmez (`data/bench/` `.gitignore`'da).
 
-`data/` altındaki küçük STL dosyalarını `tools/gen_test_data.py` üretir. `bad_header_solid.stl` binary olup başlığı `solid` ile başlayan dosyadır (format tespiti tuzağı). `open_cube.stl`, `flipped_face.stl`, `degenerate.stl` ve `non_manifold.stl` validation testleri için bilerek bozulmuş meshlerdir.
+`data/` altındaki küçük STL ve OBJ dosyalarını `tools/gen_test_data.py` üretir. OBJ tarafı: `cube_quads.obj` (6 dörtgen), `cube_negative.obj` (yalnızca negatif indeks), `cube_full_syntax.obj` (yorum, `mtllib`, `usemtl`, `g`, `s`, `vt`, `vn`, `v/vt/vn` ve `v//vn` yüzler) ve `open_cube.obj` (üst yüz yok). Dördü de aynı birim küptür. `bad_header_solid.stl` binary olup başlığı `solid` ile başlayan dosyadır (format tespiti tuzağı). `open_cube.stl`, `flipped_face.stl`, `degenerate.stl` ve `non_manifold.stl` validation testleri için bilerek bozulmuş meshlerdir.
 
 ## 8. Sözlük
 
