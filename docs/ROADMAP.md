@@ -14,10 +14,10 @@ Her dilim (slice) bittiğinde önce `ctest` yeşil olmalı, sonra commit atılı
 | 4 | Statistics | ✅ bitti | Sayılar, bbox, yüzey alanı, güvenilirlik kontrollü işaretli hacim |
 | 5 | Validation | ✅ bitti | Konumlu sorun listesi: açık kenar, non-manifold, ters yüz, çökmüş üçgen, bağlı parçalar |
 | 6 | JSON + CLI | ✅ bitti | `--json`, `--max-issues`, çıkış kodları, `meshkit_cli` kütüphanesi |
-| 7 | Benchmark | ☐ | Gerçek dosyalarla ölçüm, README tablosu |
+| 7 | Benchmark | ✅ bitti (gerçek dosya hariç) | `meshbench` aracı, sentetik 1M üçgenlik ölçümler, README tablosu |
 | 8 | OBJ importer | ☐ | `v` / `f` okuma, çokgenleri üçgenleme |
 
-Şu anki toplam: 143 test, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan, mesh'i doğrulayan ve sonucu JSON ile çıkış koduna döken çalışan bir araç var.
+Şu anki toplam: 143 GoogleTest testi ve `meshbench` için bir duman testi, hepsi yeşil. Elimizde `meshcheck dosya.stl` ile yükleyen, topoloji çıkaran, istatistik basan, mesh'i doğrulayan ve sonucu JSON ile çıkış koduna döken çalışan bir araç var.
 
 ## Sıradaki dilimler
 
@@ -43,10 +43,20 @@ Yapılanlar: `report/.../json_writer.hpp` (`Report` → JSON), `meshcheck dosya.
 - JSON enum'ları küçük harfli metin (`warnings`, `edge`), sayılar tam gidiş-dönüş biçiminde, NaN/sonsuz `null`.
 - Dosya yolu geçersiz UTF-8 içerirse JSON'a `U+FFFD` yazılır, çıktı geçerli kalır.
 
-### Slice 7: Benchmark
+### Slice 7: Benchmark (bitti, gerçek dosyalar hariç)
 
-- 1M üçgenlik gerçek bir STL ile yükleme, topoloji ve analiz süreleri. Şimdiki sayılar sentetik ızgara ve torus meshlerinden.
-- README'deki tabloyu gerçek ölçümle güncelle.
+Yapılanlar: `tools/meshbench.cpp` (yükleme, topoloji, istatistik ve doğrulama süreleri ayrı ayrı, N çalışmanın medyanı ve en küçüğü, peak RSS, çalışmalar arası sonuç tutarlılığı kontrolü), `tools/bench.sh` (her dosya ayrı süreçte, markdown tablo), `tools/gen_bench_data.py` (numpy ile 1M üçgenlik simit: kapalı, karıştırılmış sıra, hasarlı, ASCII). README'deki tablo bu araçla üretildi. Detay: [ARCHITECTURE.md](ARCHITECTURE.md) §4.7.
+
+Bulgular:
+- 1M üçgen bu makinede yaklaşık 0,9–1,5 s. Süre ağırlıkla topolojide (yaklaşık %85).
+- Yüz sırası karıştırılınca topoloji yaklaşık 2 kat yavaşlıyor (bellek yerelliği).
+- ASCII okuma binary'den bayt başına yaklaşık 6 kat, üçgen başına yaklaşık 25 kat yavaş (yaklaşık 160 MiB/s, binary yaklaşık 900 MiB/s).
+- Slice 4 ile şimdiki kod aynı dosyada aynı sürede çalışıyor, yani Slice 5 ve 6 performansı bozmadı.
+
+Sapmalar ve eksikler:
+- **Gerçek STL yok.** Bu ortamdan dış sitelere erişim olmadığı için bütün sayılar sentetik. README bunu açıkça yazıyor. Kendi makinende birkaç gerçek dosyayla `meshbench` çalıştırıp tabloya eklemek açık iş.
+- Önceki README'deki "~0,52 s topoloji" sayısı bu makinede tekrar edilemedi. Aynı koddan farklı oturumlarda 0,7–1,0 s ölçüldü, o sayı daha hızlı bir oturumdan gelmişti. Tablo yeni ölçümle değiştirildi ve ±%30 oynadığı yazıldı.
+- Topoloji içinde welding ile kenar tablosunun payı ayrıca profillenmedi. Hızlandırma gerekirse ilk iş profil çıkarmak.
 
 ### Slice 8: OBJ importer
 

@@ -2,7 +2,7 @@
 
 Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md), güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
 
-Not: bu belge Slice 6 bitmiş haliyle güncel (STL importer, topoloji, statistics, validation, JSON çıktısı ve CLI seçenekleri çalışıyor).
+Not: bu belge Slice 7 bitmiş haliyle güncel (STL importer, topoloji, statistics, validation, JSON çıktısı, CLI seçenekleri ve benchmark aracı çalışıyor).
 
 ## 1. Büyük resim
 
@@ -38,6 +38,7 @@ Hiçbir adım bir önceki adımın verisini değiştirmez. Mesh yüklendikten so
 | report | `meshkit_report` (INTERFACE) | `report/` | `Result<T>`, `Error`, `Issue`, `Metric`, `AnalysisResult`, `Report` ve JSON yazıcı (`json_writer.hpp`). Mesh'i bilmez. |
 | core | `meshkit_core` (STATIC) | `core/` | `Vec3`, `TriangleMesh`, STL importer, `buildTopology`, analizler |
 | cli | `meshkit_cli` (STATIC) + `meshcheck` | `cli/` | Argüman ayrıştırma ve `run()` (`meshkit_cli`), dört satırlık `main.cpp` (`meshcheck`) |
+| bench | `meshbench` | `tools/` | Süre ve bellek ölçümü. Yalnızca `core`'a bağlı, ürünün parçası değil. |
 | tests | `meshkit_tests` | `tests/` | GoogleTest |
 
 Bağımlılık tek yönlü: `meshcheck` → `meshkit_cli` → `core` → `report`. `report` hiçbir şeye bağlı değil (sadece `tl::expected`).
@@ -192,6 +193,21 @@ meshcheck <file.stl> [--json <dosya|->] [--max-issues N] [--help] [--version]
 
 Ayrım bilinçli: 1, "araç çalıştı ve mesh sorunlu" demektir; 2, "araç işini yapamadı" demektir. Bir betik ikisini karıştırmamalı. Önemli bir sonuç: açık bir mesh'te hacim güvenilir olmadığı için `statistics` de `Warnings` verir, yani bu durumda `statistics` tek başına 1 kodunu tetikler.
 
+### 4.7 Benchmark aracı (`tools/meshbench.cpp`)
+
+```text
+meshbench <file.stl> [--runs N] [--row]      # ayrıntılı rapor ya da tek markdown satırı
+meshbench --header                            # tablo başlığı
+tools/bench.sh <meshbench> <dosyalar...>      # her dosya ayrı süreçte, tablo basar
+tools/gen_bench_data.py <klasör>              # sentetik büyük STL dosyaları (numpy)
+```
+
+Her çalışma dosyayı bastan yukler: `loadStl` → `buildTopology` → `StatisticsAnalysis` → `ValidationAnalysis`. Dört aşama ayrı ayrı zamanlanır (`steady_clock`) ve N çalışmanın medyanı ile en küçüğü raporlanır. İlk çalışma dosya önbelleğini ısıtır, medyan bunu büyük ölçüde dışarıda bırakır.
+
+İki önlem var. Birincisi, çalışmalar arasında yüz sayısı, birleşik vertex sayısı, kenar sayısı, analiz durumları, alan ve hacim karşılaştırılır; biri değişirse araç hata verir. Yanlış sonucu hızlı hesaplamak kazanç değildir. İkincisi, peak RSS (`getrusage`) bütün sürecin zirvesidir, o yüzden `bench.sh` her dosya için ayrı süreç başlatır. Windows'ta peak RSS `n/a` yazar.
+
+Ölçüm gürültülüdür: paylaşımlı bir bulut makinesinde aynı tablo çalıştırmadan çalıştırmaya yüzde otuza kadar oynadı. Süreler büyüklük mertebesi olarak okunmalı. Aracın kendisi `ctest` içinde bir duman testiyle (`meshbench_smoke`) korunur: küp üzerinde çöküp çökmediğini ve alan/hacmi kontrol eder.
+
 ## 5. Hata yönetimi, iptal ve ilerleme
 
 Beklenen hatalar istisna değil, `Result<T>` olarak döner (şimdilik `tl::expected`, C++23'te `std::expected`).
@@ -228,7 +244,7 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 
 ## 7. Test stratejisi
 
-143 test (Slice 6 sonunda), `ctest --test-dir build` ile çalışır:
+143 GoogleTest testi ve bir duman testi (Slice 7 sonunda), `ctest --test-dir build` ile çalışır:
 
 | Dosya | Ne test eder |
 |---|---|
@@ -243,6 +259,8 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 `tests/json_check.hpp` testler için yazılmış küçük ve katı bir JSON okuyucudur. Yazıcının çıktısını string karşılaştırmasıyla değil, bağımsız bir okuyucuyla doğrulamak için var; okuyucunun kendisi de kötü girdileri reddettiği testle doğrulanır. Üretim kodunda kullanılmaz.
 
 Beklenen değerler bağımsız bilinen geometriden gelir (küp: alan 6, hacim 1; tetrahedron: hacim 1/6), kodun kendi çıktısından değil.
+
+`tools/gen_bench_data.py` büyük (yaklaşık 1M üçgen) sentetik dosyalar üretir; bunlar repoya girmez (`data/bench/` `.gitignore`'da).
 
 `data/` altındaki küçük STL dosyalarını `tools/gen_test_data.py` üretir. `bad_header_solid.stl` binary olup başlığı `solid` ile başlayan dosyadır (format tespiti tuzağı). `open_cube.stl`, `flipped_face.stl`, `degenerate.stl` ve `non_manifold.stl` validation testleri için bilerek bozulmuş meshlerdir.
 

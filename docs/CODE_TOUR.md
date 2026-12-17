@@ -272,6 +272,23 @@ Altıncısı düşünmeye değer: `forward` bayrağının mutlak anlamı (kenar�
 
 3 numaralı deney bir örnek: test ilk yazıldığında ofset tam sayıydı ve orijine göre hesaplama da testi geçiyordu, yani test zayıftı. Zayıflık ancak kodu bozunca fark edildi ve test güçlendirildi. Mutasyon denemek bu yüzden değerlidir.
 
-## 11. Sonrası
+## 11. `tools/meshbench.cpp` (isteğe bağlı, 30 dk)
+
+Ürünün parçası değil, ama "yavaş mı, neden?" sorusunu sayıyla cevaplamak için var. Okurken bak: `runOnce` (dört aşama ayrı zamanlanıyor), `Fingerprint` (çalışmalar arasında sonuç değişmediğinin kontrolü), `median`, `peakRssMiB`.
+
+Kendine sor:
+- Süreyi neden tek çalışmayla değil, birkaç çalışmanın medyanıyla raporluyoruz?
+- Hızlı ama yanlış sonuç veren bir değişikliği bu araç nasıl yakalar? (`Fingerprint`.)
+- Peak RSS neden her dosya için ayrı süreçte ölçülüyor?
+
+Dene:
+```bash
+python3 tools/gen_bench_data.py data/bench
+./build/meshbench data/bench/torus_closed.stl
+./build/meshbench data/bench/torus_shuffled.stl
+```
+İkisinin `topology` satırını karşılaştır. Aynı mesh, aynı üçgenler; fark yalnızca yüzlerin sırası. Neden bu kadar fark ediyor? (İpucu: welding hash grid'e, kenar tablosu sıralamaya dayanıyor. Bellekte birbirine yakın erişimler ne kazandırır?) Bu bir ölçüm sorusu: cevabı tahmin etmeden önce `perf` ya da `gprof` ile bak.
+
+## 12. Sonrası
 
 Her şeyi bitirince kendi kendine şu soruyu sor: `meshcheck model.stl` çalıştığında, dosyanın baytları ekrandaki her sayıya hangi adımlardan geçerek ulaştı? Cevabı kâğıda çizebiliyorsan projeyi sahiplenmişsindir.
