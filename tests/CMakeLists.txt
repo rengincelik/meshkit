@@ -10,7 +10,8 @@ add_executable(meshkit_tests
   test_statistics.cpp
   test_validation.cpp
   test_json_writer.cpp
-  test_cli.cpp)
+  test_cli.cpp
+  test_slice.cpp)
 target_link_libraries(meshkit_tests PRIVATE meshkit_core meshkit_cli GTest::gtest_main)
 target_compile_definitions(meshkit_tests PRIVATE
   MESHKIT_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
