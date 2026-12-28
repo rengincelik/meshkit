@@ -2,8 +2,12 @@
 
 #include <charconv>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <locale>
 #include <memory>
 #include <ostream>
 #include <sstream>
@@ -89,6 +93,48 @@ std::optional<std::size_t> parseCount(std::string_view s) {
     return value;
 }
 
+// Tamamı tek bir sonlu sayı olan metin.
+std::optional<double> parseNumber(const std::string& s) {
+    std::istringstream in(s);
+    in.imbue(std::locale::classic());   // ondalık ayırıcı her zaman nokta
+    double value = 0.0;
+    if (s.empty() || !(in >> std::noskipws >> value) || in.peek() != EOF || !std::isfinite(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// "z=0.5"
+std::optional<SliceRequest> parseSlice(const std::string& s) {
+    if (s.size() < 3 || s[1] != '=') return std::nullopt;
+    SliceRequest r;
+    if (s[0] == 'x') r.axis = Axis::X;
+    else if (s[0] == 'y') r.axis = Axis::Y;
+    else if (s[0] == 'z') r.axis = Axis::Z;
+    else return std::nullopt;
+    const auto offset = parseNumber(s.substr(2));
+    if (!offset) return std::nullopt;
+    r.offset = *offset;
+    return r;
+}
+
+// Solver'ın (cfd-simulation, Polygons.hpp) okuduğu biçim: satır başına "u v",
+// konturlar arasında boş satır.
+std::string outlineText(const std::vector<Outline>& outlines, const Options& opt) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::setprecision(17);
+    os << "# meshcheck slice of " << std::filesystem::path(opt.inputPath).filename().string() << "\n";
+    for (std::size_t k = 0; k < outlines.size(); ++k) {
+        if (k > 0) os << "\n";
+        for (const Point2& p : outlines[k]) {
+            os << (p.u - opt.sliceOriginU) / opt.sliceUnit << " "
+               << (p.v - opt.sliceOriginV) / opt.sliceUnit << "\n";
+        }
+    }
+    return os.str();
+}
+
 } // namespace
 
 std::string usage() {
@@ -101,6 +147,11 @@ std::string usage() {
            "                      and suppresses the text report\n"
            "  --max-issues <N>    keep at most N located issues per issue type (default 100);\n"
            "                      totals are always reported as metrics\n"
+           "  --slice <x|y|z>=<c> cut the mesh with the plane axis = c\n"
+           "  --slice-out <file>  write the outlines of the cut (needed with --slice)\n"
+           "  --slice-unit <h>    length that becomes 1 in the output (default 1)\n"
+           "  --slice-origin <u,v> model point that becomes (0,0); u,v are x,y for a z cut,\n"
+           "                      y,z for x and z,x for y (default 0,0)\n"
            "  -h, --help          show this help\n"
            "  --version           show the version\n"
            "\n"
@@ -146,7 +197,9 @@ Result<Options> parseArgs(const std::vector<std::string>& args) {
             inlineValue = a.substr(eq + 1);
         }
 
-        if (name != "--json" && name != "--max-issues") {
+        const bool sliceOption = name == "--slice" || name == "--slice-out" ||
+                                 name == "--slice-unit" || name == "--slice-origin";
+        if (name != "--json" && name != "--max-issues" && !sliceOption) {
             return tl::unexpected(argError("unknown option '" + a + "'"));
         }
 
@@ -161,7 +214,29 @@ Result<Options> parseArgs(const std::vector<std::string>& args) {
             value = args[++i];
         }
 
-        if (name == "--json") {
+        if (sliceOption) {
+            const Error bad = argError("invalid value for " + name + ": '" + value + "'");
+            if (name == "--slice") {
+                if (opt.slice) return tl::unexpected(argError("option '--slice' given more than once"));
+                opt.slice = parseSlice(value);
+                if (!opt.slice) return tl::unexpected(bad);
+            } else if (name == "--slice-out") {
+                if (value.empty() || value == "-") return tl::unexpected(bad);
+                opt.sliceOutPath = value;
+            } else if (name == "--slice-unit") {
+                const auto unit = parseNumber(value);
+                if (!unit || *unit <= 0.0) return tl::unexpected(bad);
+                opt.sliceUnit = *unit;
+            } else {
+                const auto comma = value.find(',');
+                if (comma == std::string::npos) return tl::unexpected(bad);
+                const auto u = parseNumber(value.substr(0, comma));
+                const auto v = parseNumber(value.substr(comma + 1));
+                if (!u || !v) return tl::unexpected(bad);
+                opt.sliceOriginU = *u;
+                opt.sliceOriginV = *v;
+            }
+        } else if (name == "--json") {
             if (opt.jsonPath) return tl::unexpected(argError("option '--json' given more than once"));
             if (value.empty()) return tl::unexpected(argError("option '--json' needs a non-empty value"));
             opt.jsonPath = value;
@@ -179,6 +254,9 @@ Result<Options> parseArgs(const std::vector<std::string>& args) {
         }
     }
 
+    if (!opt.help && !opt.version && opt.slice.has_value() != opt.sliceOutPath.has_value()) {
+        return tl::unexpected(argError("--slice and --slice-out must be given together"));
+    }
     if (!opt.help && !opt.version && !haveInput) {
         return tl::unexpected(argError("no input file given"));
     }
@@ -262,6 +340,26 @@ int run(const std::vector<std::string>& args, std::ostream& out, std::ostream& e
                 return kExitToolError;
             }
         }
+    }
+
+    if (opt.slice) {
+        const auto outlines = sliceMesh(*mesh, *topo, opt.slice->axis, opt.slice->offset);
+        if (!outlines) {
+            err << "error: " << outlines.error().message << "\n";
+            return kExitToolError;
+        }
+        if (outlines->empty()) {
+            err << "error: the slice plane does not cut the mesh\n";
+            return kExitToolError;
+        }
+        std::ofstream file(*opt.sliceOutPath, std::ios::binary | std::ios::trunc);
+        file << outlineText(*outlines, opt);
+        file.flush();
+        if (!file) {
+            err << "error: failed to write '" << *opt.sliceOutPath << "'\n";
+            return kExitToolError;
+        }
+        err << "slice: " << outlines->size() << " outline(s) written to " << *opt.sliceOutPath << "\n";
     }
 
     for (const auto& r : report.results) {

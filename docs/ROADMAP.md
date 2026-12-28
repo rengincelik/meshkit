@@ -73,6 +73,10 @@ Kararlar ve sapmalar:
 
 Eksik: gerçek dünyadan OBJ dosyalarıyla deneme yok. Testler elle yazılmış ve üretilmiş dosyalara dayanıyor. Birkaç gerçek OBJ (Blender, CAD exporter'ları, `v` satırında renk olanlar) ile `meshcheck` çalıştırmak açık iş.
 
+### Slice 9: Kesit alma (bitti)
+
+`sliceMesh` (`core/src/slice.cpp`) mesh'i eksene dik düzlemle kesip kapalı konturlar üretir; `meshcheck --slice z=0.5 --slice-out dosya.txt` bunları solver'ın `step_k --obstacles` biçiminde yazar. Parçalar koordinatla değil welded kenar indeksiyle zincirlenir. Düzlemdeki vertex "üstte" sayılır. v1'deki "kesit düzlemi" maddesinin çekirdek kısmı budur; görüntüleyici gösterimi hâlâ v1'de.
+
 ## Aşamalar
 
 ### MVP: çekirdek + CLI (Slice 1-8)

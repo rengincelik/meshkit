@@ -435,3 +435,33 @@ TEST(CliObj, HelpMentionsBothFormats) {
     EXPECT_NE(r.out.find(".obj"), std::string::npos);
     EXPECT_NE(r.out.find(".stl"), std::string::npos);
 }
+
+TEST(CliSlice, WritesScaledOutline) {
+    const auto path = std::filesystem::temp_directory_path() / "meshkit_slice_test.txt";
+    const auto r = runCli({data("cube_binary.stl"), "--slice", "z=0.5", "--slice-out", path.string(),
+                           "--slice-unit", "4", "--slice-origin", "-2,-1"});
+    EXPECT_EQ(r.code, 0) << r.err;
+    std::ifstream in(path);
+    std::string header;
+    std::getline(in, header);
+    double u = 0, v = 0;
+    int points = 0;
+    while (in >> u >> v) {
+        ++points;
+        EXPECT_GE(u, 0.5);
+        EXPECT_LE(u, 0.75);
+        EXPECT_GE(v, 0.25);
+        EXPECT_LE(v, 0.5);
+    }
+    EXPECT_GE(points, 4);
+    std::filesystem::remove(path);
+}
+
+TEST(CliSlice, RejectsBadArguments) {
+    const std::string cube = data("cube_binary.stl");
+    EXPECT_EQ(runCli({cube, "--slice", "z=0.5"}).code, 2);
+    EXPECT_EQ(runCli({cube, "--slice-out", "o.txt"}).code, 2);
+    EXPECT_EQ(runCli({cube, "--slice", "w=1", "--slice-out", "o.txt"}).code, 2);
+    EXPECT_EQ(runCli({cube, "--slice", "z=abc", "--slice-out", "o.txt"}).code, 2);
+    EXPECT_EQ(runCli({cube, "--slice", "z=9", "--slice-out", "o.txt"}).code, 2);
+}

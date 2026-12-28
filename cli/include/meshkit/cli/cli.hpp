@@ -7,14 +7,25 @@
 #include <string>
 #include <vector>
 
+#include "meshkit/analysis/slice.hpp"
 #include "meshkit/report/result.hpp"
 
 namespace meshkit::cli {
+
+struct SliceRequest {
+    Axis axis = Axis::Z;
+    double offset = 0.0;
+};
 
 struct Options {
     std::string inputPath;
     std::optional<std::string> jsonPath;   // "-" = stdout
     std::size_t maxIssues = 100;           // sorun türü başına; ValidationOptions::maxIssuesPerCode
+    std::optional<SliceRequest> slice;       // --slice z=0.5
+    std::optional<std::string> sliceOutPath; // --slice-out; --slice ile birlikte zorunlu
+    double sliceUnit = 1.0;                  // çıktı birimi (model birimi cinsinden)
+    double sliceOriginU = 0.0;               // çıktıdaki (0,0)'ın model koordinatı
+    double sliceOriginV = 0.0;
     bool help = false;
     bool version = false;
 };

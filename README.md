@@ -93,6 +93,19 @@ The JSON report (shortened; `meshcheck data/open_cube.stl --json - --max-issues 
 
 Numbers are written so that reading them back gives exactly the same double. NaN and infinity become `null`. The field list is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Slicing for the CFD solver
+
+```bash
+meshcheck data/cube_binary.stl --slice z=0.5 --slice-out block.txt --slice-unit 4 --slice-origin -2,-1
+step_k --area-ratio 1 --re 25,50 --obstacles block.txt   # in cfd-simulation
+```
+
+The mesh is cut by an axis-aligned plane and the closed outlines are written as one
+`u v` pair per line, with an empty line between outlines. `--slice-unit` is the solver's
+inlet height in model units and `--slice-origin` is the model point where the step plane
+meets the centreline. A vertex exactly on the plane counts as above it, so cutting at the
+very bottom face of a part gives nothing. An outline that does not close is an error.
+
 ## What it does today
 
 - **STL import**, ASCII and binary. The format is detected from the file size (`84 + 50 × triangles`), not from the header, because many exporters write `solid` at the start of binary files. Truncated files, NaN/Inf coordinates and malformed facets return an error instead of crashing.
