@@ -15,4 +15,8 @@ add_executable(meshkit_tests
 target_link_libraries(meshkit_tests PRIVATE meshkit_core meshkit_cli GTest::gtest_main)
 target_compile_definitions(meshkit_tests PRIVATE
   MESHKIT_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+if(MESHKIT_BUILD_VIEWER)
+  target_sources(meshkit_tests PRIVATE test_viewer_scene.cpp)
+  target_link_libraries(meshkit_tests PRIVATE meshkit_viewer_scene)
+endif()
 gtest_discover_tests(meshkit_tests)

@@ -58,6 +58,12 @@ else()
   target_compile_options(meshbench PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
 endif()
 
+# --- web goruntuleyici (istege bagli) ---
+option(MESHKIT_BUILD_VIEWER "Build the optional web viewer" OFF)
+if(MESHKIT_BUILD_VIEWER)
+  add_subdirectory(viewer)
+endif()
+
 # --- tests ---
 enable_testing()
 add_subdirectory(tests)
