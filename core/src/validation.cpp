@@ -1,9 +1,9 @@
 #include "meshkit/analysis/validation.hpp"
 
+#include "meshkit/analysis/classify.hpp"
+
 #include <algorithm>
 #include <chrono>
-#include <cmath>
-#include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,35 +21,6 @@ struct Bucket {
     Severity severity;
     std::size_t count = 0;
     std::vector<Issue> issues;
-};
-
-// Union-find (ayrık kümeler): hangi yüzler aynı bağlı parçada?
-class DisjointSets {
-public:
-    explicit DisjointSets(std::size_t n) : parent_(n), size_(n, 1) {
-        std::iota(parent_.begin(), parent_.end(), std::uint32_t{0});
-    }
-
-    std::uint32_t find(std::uint32_t x) {
-        while (parent_[x] != x) {
-            parent_[x] = parent_[parent_[x]];   // yolu kısalt
-            x = parent_[x];
-        }
-        return x;
-    }
-
-    void unite(std::uint32_t a, std::uint32_t b) {
-        a = find(a);
-        b = find(b);
-        if (a == b) return;
-        if (size_[a] < size_[b]) std::swap(a, b);
-        parent_[b] = a;
-        size_[a] += size_[b];
-    }
-
-private:
-    std::vector<std::uint32_t> parent_;
-    std::vector<std::uint32_t> size_;
 };
 
 std::string edgeText(const MeshTopology::Edge& e) {
@@ -101,17 +72,8 @@ Result<AnalysisResult> ValidationAnalysis::run(const AnalysisContext& ctx) const
         if (!tick(0, f)) return cancelled();
         const auto face = static_cast<std::uint32_t>(f);
 
-        bool bad = topo.isCollapsed(face);
-        bool collapsedByWelding = bad;
-        if (!bad) {
-            const Vec3d& a = mesh.vertices[mesh.faces[f][0]];
-            const Vec3d& b = mesh.vertices[mesh.faces[f][1]];
-            const Vec3d& c = mesh.vertices[mesh.faces[f][2]];
-            const Vec3d e1 = b - a, e2 = c - a, e3 = c - b;
-            const double longest2 = std::max({dot(e1, e1), dot(e2, e2), dot(e3, e3)});
-            // longest2 == 0 ise cross de 0'dır, koşul sağlanmaz, üçgen çökmüş sayılır.
-            bad = !(norm(cross(e1, e2)) > options_.degenerateRatio * longest2);
-        }
+        const bool collapsedByWelding = topo.isCollapsed(face);
+        const bool bad = isDegenerateFace(mesh, topo, face, options_.degenerateRatio);
         if (!bad) continue;
 
         ++degenerate.count;
@@ -161,19 +123,14 @@ Result<AnalysisResult> ValidationAnalysis::run(const AnalysisContext& ctx) const
     }
 
     // --- geçiş 3: bağlı bileşenler (ortak kenar üzerinden) ---
-    DisjointSets sets(nFaces);
-    for (std::size_t i = 0; i < nEdges; ++i) {
-        const auto uses = topo.usesOf(static_cast<std::uint32_t>(i));
-        for (std::size_t k = 1; k < uses.size(); ++k) sets.unite(uses[0].face, uses[k].face);
-    }
-    std::size_t components = 0, liveFaces = 0;
+    const std::size_t components = connectedComponents(topo).count;
+    std::size_t liveFaces = 0;
     std::vector<std::uint8_t> vertexUsed(topo.weldedVertexCount(), 0);
     for (std::size_t f = 0; f < nFaces; ++f) {
         if (!tick(nFaces + nEdges, f)) return cancelled();
         const auto face = static_cast<std::uint32_t>(f);
         if (topo.isCollapsed(face)) continue;
         ++liveFaces;
-        if (sets.find(face) == face) ++components;
         for (std::uint32_t v : topo.faces[f]) vertexUsed[v] = 1;
     }
     const std::size_t liveVertices =

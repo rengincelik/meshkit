@@ -26,6 +26,7 @@ add_library(meshkit_core STATIC
   core/src/importer.cpp
   core/src/topology.cpp
   core/src/statistics.cpp
+  core/src/classify.cpp
   core/src/validation.cpp
   core/src/slice.cpp)
 target_include_directories(meshkit_core PUBLIC core/include)
