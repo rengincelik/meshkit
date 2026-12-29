@@ -9,7 +9,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 | 0 | WASM denemesi | bitti |
 | 1 | Mesh gösterme ve temel istatistikler | bitti |
 | 2 | Vertex, kenar, yüz seçimi | bitti |
-| 3 | Welding | |
+| 3 | Welding | bitti |
 | 4 | Topoloji ve validation vurguları | |
 | 5 | Kesit | |
 
@@ -89,3 +89,18 @@ Kararlar:
 - Çökmüş üçgen tıklanamaz (alanı yok); sorun listesinden seçilir.
 - Vertex komşuluğu saklanmaz, her sorguda taranır: O(yüz sayısı).
 - BVH yok. 1M üçgende (Chrome, yazılım render) bir tıklamanın sonucu 1 saniyenin altında geldi.
+
+## Faz 3: welding
+
+"Show welding" üçgenleri ayrık gösterip ham vertex'leri sırayla yerine taşır. Sarı: henüz işlenmedi,
+yeşil: yeni welded vertex yarattı, turuncu: var olana birleşti. Panelde o adımın kararı, mesafe,
+tolerans ve oluşan `weldedIndex` tablosu görünür.
+
+Kararlar:
+
+- Core'a kanca eklenmedi. Welding'in her kararı `weldedIndex` ve `representative` tablolarından geri
+  okunur (`viewer/src/weld.cpp`), yeniden hesaplanmaz. Hash grid araması gösterilmez.
+- Yeni vertex adımında "Nearest earlier", toleranstan uzak olduğu için birleşilmeyen en yakın adayı
+  gösterir; yalnızca gösterilen bölgedeki adaylara bakılır.
+- 200 yüzden büyük mesh'te yalnızca seçili yüzün (seçim yoksa 0 numaralı yüzün) çevresi oynatılır.
+- "Sample: near miss": bir kopya toleransın içinde (1e-6), biri dışında (5e-6). İkincisi birleşmez.

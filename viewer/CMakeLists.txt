@@ -32,7 +32,7 @@ if(EMSCRIPTEN)
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/viewer/site)
 
   # Statik dosyalar modülün yanına kopyalanır: build/viewer/site tek başına sunulabilir.
-  foreach(file index.html style.css app.js worker.js)
+  foreach(file index.html style.css app.js worker.js weld.js)
     configure_file(web/${file} ${CMAKE_BINARY_DIR}/viewer/site/${file} COPYONLY)
   endforeach()
   configure_file(${PROJECT_SOURCE_DIR}/data/cube_quads.obj

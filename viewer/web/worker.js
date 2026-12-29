@@ -15,6 +15,10 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'scene', ...scene, elapsedMs: performance.now() - t0 }, transfer);
       return;
     }
+    if (data.type === 'weld') {
+      self.postMessage({ type: 'weld', region: meshkit.weld(data.face, data.maxFaces) });
+      return;
+    }
     let info = null;
     if (data.type === 'inspect') info = meshkit.inspect(data.element, data.id);
     else if (data.type === 'edgeByVertices') info = meshkit.inspectEdgeByVertices(...data.vertices);

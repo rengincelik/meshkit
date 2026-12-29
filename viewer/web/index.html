@@ -23,6 +23,7 @@
     <div class="row">
       <button data-sample="cube.obj">Sample: cube</button>
       <button data-sample="non_manifold.stl">Sample: non-manifold</button>
+      <button data-sample="near_miss.obj">Sample: near miss</button>
     </div>
     <fieldset id="layers">
       <legend>Show</legend>
@@ -39,7 +40,9 @@
       <label><input type="radio" name="mode" value="vertex"> Vertex</label>
     </fieldset>
     <button id="fit">Fit view</button>
+    <button id="weld" disabled>Show welding</button>
     <p id="status" role="status"></p>
+    <section id="welding"></section>
     <section id="selection" aria-live="polite"></section>
     <section id="report"></section>
   </aside>

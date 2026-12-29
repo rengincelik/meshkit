@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "meshkit/viewer/scene.hpp"
+#include "meshkit/viewer/weld.hpp"
 
 namespace {
 
@@ -153,6 +154,36 @@ val vertexInfo(std::uint32_t id) {
     return out;
 }
 
+// Welding görünümü için bölge; tohum yüz yoksa null.
+val weld(std::uint32_t seedFace, std::uint32_t maxFaces) {
+    if (!gModel) return val::null();
+    const auto r = viewer::weldRegion(*gModel, seedFace, maxFaces);
+    if (!r) return val::null();
+    val out = val::object();
+    out.set("tolerance", r->tolerance);
+    out.set("wholeMesh", r->wholeMesh);
+    out.set("origin", list(gModel->origin));
+    val steps = val::array();
+    for (const auto& s : r->steps) {
+        val step = val::object();
+        step.set("rawVertex", s.rawVertex);
+        step.set("welded", s.welded);
+        step.set("representative", s.representative);
+        step.set("creates", s.creates);
+        step.set("position", point(s.position));
+        step.set("target", point(s.target));
+        step.set("distance", s.distance);
+        step.set("nearest", s.nearest ? val(*s.nearest) : val::null());
+        step.set("nearestDistance", s.nearestDistance);
+        steps.call<void>("push", step);
+    }
+    out.set("steps", steps);
+    val triangles = val::array();
+    for (const auto& t : r->triangles) triangles.call<void>("push", list(t));
+    out.set("triangles", triangles);
+    return out;
+}
+
 // type: "face" | "edge" | "vertex". Eleman yoksa null.
 val inspect(const std::string& type, std::uint32_t id) {
     if (!gModel) return val::null();
@@ -188,4 +219,5 @@ EMSCRIPTEN_BINDINGS(meshkit_viewer) {
     emscripten::function("inspect", &inspect);
     emscripten::function("inspectEdgeByVertices", &inspectEdgeByVertices);
     emscripten::function("pick", &pick);
+    emscripten::function("weld", &weld);
 }

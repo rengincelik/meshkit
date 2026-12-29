@@ -24,6 +24,10 @@ li.warning { color: #ffd180; }
 .link { padding: 0; border: 0; background: none; color: #8ab4f8; text-decoration: underline; }
 li .link { color: inherit; text-align: left; }
 #selection { overflow-wrap: anywhere; }
+#welding input[type=range] { width: 100%; }
+#welding p { color: var(--muted); }
+select { background: #262a31; color: inherit; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+button:disabled { opacity: 0.5; cursor: default; }
 #status { color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   body { flex-direction: column; }

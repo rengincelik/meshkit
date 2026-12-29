@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { createWeldView } from './weld.js';
 
 const view = document.getElementById('view');
 const status = document.getElementById('status');
@@ -13,6 +14,8 @@ const layerInputs = [...document.querySelectorAll('#layers input')];
 // Bundan yoğun mesh'te noktalar ve wireframe yüzeyi kapattığı için kapalı başlar.
 const POINTS_LIMIT = 50_000;
 const EDGES_LIMIT = 100_000;
+// Welding görünümünde gösterilen en çok yüz; daha büyük mesh'te seçili yüzün çevresi.
+const WELD_FACES = 200;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
@@ -48,6 +51,9 @@ new ResizeObserver(() => {
 let layers = null;   // { group, solid, wireframe, points, axes, grid, radius }
 
 function disposeLayers() {
+  closeWeld();
+  weldButton.disabled = true;
+  seedFace = 0;
   clearSelection();
   if (!layers) return;
   layers.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
@@ -113,6 +119,36 @@ function fit() {
   render();
 }
 
+// --- welding ---
+
+const weldButton = document.getElementById('weld');
+const weldPanel = document.getElementById('welding');
+let weldView = null;
+let seedFace = 0;   // son seçilen yüz: büyük mesh'te welding bunun çevresinde gösterilir
+
+function closeWeld() {
+  if (!weldView) return;
+  weldView.dispose();
+  weldView = null;
+  if (layers) layers.group.visible = true;
+  weldButton.disabled = false;
+  render();
+}
+
+function openWeld(region) {
+  closeWeld();
+  if (!region || !layers) return;
+  clearSelection();
+  layers.group.visible = false;
+  weldButton.disabled = true;
+  weldView = createWeldView(region, { scene, render, panel: weldPanel, format, onClose: closeWeld });
+  focusBox(weldView.bounds);
+  weldPanel.scrollIntoView({ block: 'nearest' });
+}
+
+weldButton.addEventListener('click', () =>
+  worker?.postMessage({ type: 'weld', face: seedFace, maxFaces: WELD_FACES }));
+
 // --- seçim ---
 
 let highlight = null;
@@ -160,9 +196,12 @@ function drawHighlight({ triangles, edges, points }) {
 // Kamerayı seçimin ortasına taşır, bakış yönünü korur.
 function focusOn(indices) {
   if (!indices.length) return;
-  const box = new THREE.Box3().setFromArray(gather(indices));
+  focusBox(new THREE.Box3().setFromArray(gather(indices)), layers.radius * 0.3);
+}
+
+function focusBox(box, minDistance = 0) {
   const center = box.getCenter(new THREE.Vector3());
-  const distance = Math.max(box.getSize(new THREE.Vector3()).length() * 3, layers.radius * 0.3);
+  const distance = Math.max(box.getSize(new THREE.Vector3()).length() * 1.8, minDistance);
   camera.position.sub(controls.target).setLength(distance).add(center);
   controls.target.copy(center);
   controls.update();
@@ -227,6 +266,9 @@ function selectionRows(info) {
 function select(info, focus) {
   clearSelection();
   if (!info) { render(); return; }
+  if (info.type === 'face') seedFace = info.id;
+  else if (info.type === 'edge') seedFace = info.uses[0]?.face ?? seedFace;
+  else seedFace = info.faces[0] ?? seedFace;
   drawHighlight(info.draw);
   if (focus) focusOn(info.draw.points.length ? info.draw.points : info.draw.triangles);
   const list = el('dl');
@@ -248,7 +290,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   pressed = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
 });
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!pressed || !layers || !worker) return;
+  if (!pressed || !layers || !worker || weldView) return;
   if (Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 5) return;
   const rect = renderer.domElement.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2(
@@ -325,9 +367,11 @@ async function load(name, blobPromise) {
     // Worker açık kalır: seçim sorguları aynı mesh'e sorulur.
     worker.onmessage = ({ data }) => {
       if (mine !== generation) return;
-      if (data.type === 'info') { select(data.info, data.focus); return; }
+      if (data.type === 'info') { closeWeld(); select(data.info, data.focus); return; }
+      if (data.type === 'weld') { openWeld(data.region); return; }
       if (data.error) { status.textContent = `Error: ${data.error}`; return; }
       show(data);
+      weldButton.disabled = false;
       showReport(JSON.parse(data.reportJson));
       status.textContent = `Processed in ${Math.round(data.elapsedMs)} ms`;
     };
