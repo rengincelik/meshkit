@@ -1,7 +1,7 @@
 # Web görüntüleyici (isteğe bağlı: -DMESHKIT_BUILD_VIEWER=ON).
 # Native derlemede yalnızca sahne katmanı ve testi derlenir; Emscripten'de tarayıcı modülü de.
 
-add_library(meshkit_viewer_scene STATIC src/scene.cpp src/inspect.cpp)
+add_library(meshkit_viewer_scene STATIC src/scene.cpp src/inspect.cpp src/weld.cpp)
 target_include_directories(meshkit_viewer_scene PUBLIC include)
 target_link_libraries(meshkit_viewer_scene PUBLIC meshkit_core)
 if(MSVC)
@@ -39,4 +39,5 @@ if(EMSCRIPTEN)
     ${CMAKE_BINARY_DIR}/viewer/site/samples/cube.obj COPYONLY)
   configure_file(${PROJECT_SOURCE_DIR}/data/non_manifold.stl
     ${CMAKE_BINARY_DIR}/viewer/site/samples/non_manifold.stl COPYONLY)
+  configure_file(web/near_miss.obj ${CMAKE_BINARY_DIR}/viewer/site/samples/near_miss.obj COPYONLY)
 endif()

@@ -1,0 +1,11 @@
+# Welding örneği: iki üçgen, hiçbir vertex paylaşılmıyor. Tolerans = 1e-6 x bbox köşegeni (1.4e-6).
+v 0 0 0
+v 1 0 0
+v 1 1 0
+# v 1'den 1e-6 uzakta: tolerans içinde, birleşir
+v 0.000001 0 0
+# v 3'ten 5e-6 uzakta: tolerans dışında, birleşmez ve mesh'te yarık kalır
+v 1 1.000005 0
+v 0 1 0
+f 1 2 3
+f 4 5 6
