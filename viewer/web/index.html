@@ -32,8 +32,15 @@
       <label><input type="checkbox" name="axes" checked> Axes</label>
       <label><input type="checkbox" name="grid" checked> Grid</label>
     </fieldset>
+    <fieldset id="mode">
+      <legend>Click selects</legend>
+      <label><input type="radio" name="mode" value="face" checked> Face</label>
+      <label><input type="radio" name="mode" value="edge"> Edge</label>
+      <label><input type="radio" name="mode" value="vertex"> Vertex</label>
+    </fieldset>
     <button id="fit">Fit view</button>
     <p id="status" role="status"></p>
+    <section id="selection" aria-live="polite"></section>
     <section id="report"></section>
   </aside>
 </body>

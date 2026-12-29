@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 const view = document.getElementById('view');
 const status = document.getElementById('status');
 const reportEl = document.getElementById('report');
+const selectionEl = document.getElementById('selection');
 const layerInputs = [...document.querySelectorAll('#layers input')];
 
 // Bundan yoğun mesh'te noktalar ve wireframe yüzeyi kapattığı için kapalı başlar.
@@ -44,6 +48,7 @@ new ResizeObserver(() => {
 let layers = null;   // { group, solid, wireframe, points, axes, grid, radius }
 
 function disposeLayers() {
+  clearSelection();
   if (!layers) return;
   layers.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   scene.remove(layers.group);
@@ -82,7 +87,7 @@ function show(data) {
   const group = new THREE.Group();
   group.add(solid, wireframe, points, axes, grid);
   scene.add(group);
-  layers = { group, solid, wireframe, points, axes, grid, radius };
+  layers = { group, solid, wireframe, points, axes, grid, radius, position: data.positions, origin: data.origin };
 
   for (const input of layerInputs) {
     if (input.name === 'points') input.checked = data.points.length <= POINTS_LIMIT;
@@ -107,6 +112,155 @@ function fit() {
   controls.update();
   render();
 }
+
+// --- seçim ---
+
+let highlight = null;
+
+function clearSelection() {
+  selectionEl.replaceChildren();
+  if (!highlight) return;
+  highlight.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  scene.remove(highlight);
+  highlight = null;
+  render();
+}
+
+// Ham indeks listesini kendi (indekssiz) konum dizisine açar.
+function gather(indices) {
+  const out = new Float32Array(indices.length * 3);
+  indices.forEach((v, i) => out.set(layers.position.subarray(v * 3, v * 3 + 3), i * 3));
+  return out;
+}
+
+function drawHighlight({ triangles, edges, points }) {
+  highlight = new THREE.Group();
+  const geometry = (indices) => new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(gather(indices), 3));
+  if (triangles.length) {
+    highlight.add(new THREE.Mesh(geometry(triangles), new THREE.MeshBasicMaterial({
+      color: 0xff7043, side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+    })));
+  }
+  // Kenar ve noktalar derinlik testi olmadan çizilir: arkada kalsa da görünür.
+  if (edges.length) {
+    const lines = new LineSegmentsGeometry().setPositions(gather(edges));
+    highlight.add(new LineSegments2(lines,
+      new LineMaterial({ color: 0xffffff, linewidth: 3, depthTest: false })));
+  }
+  if (points.length) {
+    highlight.add(new THREE.Points(geometry(points),
+      new THREE.PointsMaterial({ color: 0x40ffa0, size: 9, sizeAttenuation: false, depthTest: false })));
+  }
+  highlight.children.forEach((o, i) => { o.renderOrder = i + 1; o.frustumCulled = false; });
+  scene.add(highlight);
+}
+
+// Kamerayı seçimin ortasına taşır, bakış yönünü korur.
+function focusOn(indices) {
+  if (!indices.length) return;
+  const box = new THREE.Box3().setFromArray(gather(indices));
+  const center = box.getCenter(new THREE.Vector3());
+  const distance = Math.max(box.getSize(new THREE.Vector3()).length() * 3, layers.radius * 0.3);
+  camera.position.sub(controls.target).setLength(distance).add(center);
+  controls.target.copy(center);
+  controls.update();
+}
+
+const LIST_LIMIT = 30;
+
+function link(text, request) {
+  const button = el('button', text, 'link');
+  button.type = 'button';
+  button.addEventListener('click', () => worker?.postMessage({ ...request, focus: true }));
+  return button;
+}
+
+const elementLink = (element, id) => link(String(id), { type: 'inspect', element, id });
+
+function links(element, ids) {
+  const span = el('span');
+  ids.slice(0, LIST_LIMIT).forEach((id, i) => span.append(i ? ', ' : '', elementLink(element, id)));
+  if (ids.length > LIST_LIMIT) span.append(` … ${ids.length - LIST_LIMIT} more`);
+  if (!ids.length) span.append('none');
+  return span;
+}
+
+const vector = (v) => `(${v.map(format).join(', ')})`;
+
+function selectionRows(info) {
+  if (info.type === 'face') {
+    return [
+      ['Area', format(info.area)],
+      ['Normal', info.normal ? vector(info.normal) : 'undefined (zero area)'],
+      ['Collapsed by welding', info.collapsed ? 'yes' : 'no'],
+      ['Vertices', links('vertex', info.vertices)],
+      ['Raw vertices', info.rawVertices.join(', ')],
+      ['Edges', links('edge', info.edges)],
+      ...info.corners.map((c, i) => [`Corner ${i}`, vector(c)]),
+    ];
+  }
+  if (info.type === 'edge') {
+    const faces = el('span');
+    info.uses.slice(0, LIST_LIMIT).forEach((u, i) => faces.append(i ? ', ' : '',
+      elementLink('face', u.face), u.forward ? ' (a→b)' : ' (b→a)'));
+    if (info.uses.length > LIST_LIMIT) faces.append(` … ${info.uses.length - LIST_LIMIT} more`);
+    return [
+      ['Kind', info.kind],
+      ['Length', format(info.length)],
+      ['Vertices a, b', links('vertex', info.vertices)],
+      ['a', vector(info.ends[0])],
+      ['b', vector(info.ends[1])],
+      [`Faces (${info.uses.length})`, faces],
+    ];
+  }
+  const raw = info.rawCopies;
+  return [
+    ['Position', vector(info.position)],
+    [`Raw copies (${raw.length})`, raw.slice(0, LIST_LIMIT).join(', ') + (raw.length > LIST_LIMIT ? ' …' : '')],
+    [`Faces (${info.faces.length})`, links('face', info.faces)],
+    [`Edges (${info.edges.length})`, links('edge', info.edges)],
+  ];
+}
+
+function select(info, focus) {
+  clearSelection();
+  if (!info) { render(); return; }
+  drawHighlight(info.draw);
+  if (focus) focusOn(info.draw.points.length ? info.draw.points : info.draw.triangles);
+  const list = el('dl');
+  for (const [k, v] of selectionRows(info)) {
+    const dd = el('dd');
+    dd.append(v);
+    list.append(el('dt', k), dd);
+  }
+  const title = info.type[0].toUpperCase() + info.type.slice(1);
+  selectionEl.replaceChildren(el('h2', `${title} ${info.id}`), list);
+  selectionEl.scrollIntoView({ block: 'nearest' });
+  render();
+}
+
+// Sürükleme (kamera) ile tıklamayı (seçim) ayır.
+const raycaster = new THREE.Raycaster();
+let pressed = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pressed = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!pressed || !layers || !worker) return;
+  if (Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 5) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+  // Bütün üçgenleri tarar; yalnızca tıklamada çalışır (hover'da değil).
+  const [hit] = raycaster.intersectObject(layers.solid);
+  if (!hit) { clearSelection(); return; }
+  const element = document.querySelector('#mode input:checked').value;
+  worker.postMessage({ type: 'pick', element, face: hit.faceIndex, point: hit.point.toArray() });
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearSelection(); });
 
 const format = (x) => (x === null ? 'n/a' : Number(x.toPrecision(7)).toLocaleString('en-US', { maximumFractionDigits: 20 }));
 
@@ -137,7 +291,14 @@ function showReport(report) {
 
   const issues = report.results.flatMap((r) => r.issues);
   const items = el('ul');
-  for (const issue of issues.slice(0, 20)) items.append(el('li', issue.message, issue.severity));
+  for (const issue of issues.slice(0, 20)) {
+    const { kind, indices } = issue.location;
+    const request = kind === 'edge' ? { type: 'edgeByVertices', vertices: indices }
+      : kind === 'face' ? { type: 'inspect', element: 'face', id: indices[0] } : null;
+    const item = el('li', request ? undefined : issue.message, issue.severity);
+    if (request) item.append(link(issue.message, request));   // tıklayınca mesh üzerinde gösterir
+    items.append(item);
+  }
   if (issues.length > 20) items.append(el('li', `… ${issues.length - 20} more`));
 
   reportEl.replaceChildren(el('h2', 'Statistics (model units)'), list,
@@ -149,7 +310,7 @@ let generation = 0;   // geç gelen eski dosya sonucu yenisinin üstüne yazmas�
 
 async function load(name, blobPromise) {
   const mine = ++generation;
-  worker?.terminate();   // önceki iş iptal edilir, WASM belleği de geri verilir
+  worker?.terminate();   // önceki dosyanın worker'ı ve WASM belleği bırakılır
   worker = null;
   status.textContent = `Loading ${name}…`;
   reportEl.replaceChildren();
@@ -161,15 +322,16 @@ async function load(name, blobPromise) {
     if (mine !== generation) return;
     worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
     worker.onerror = (e) => { status.textContent = `Error: ${e.message || 'worker failed to start'}`; };
+    // Worker açık kalır: seçim sorguları aynı mesh'e sorulur.
     worker.onmessage = ({ data }) => {
       if (mine !== generation) return;
-      worker.terminate();
+      if (data.type === 'info') { select(data.info, data.focus); return; }
       if (data.error) { status.textContent = `Error: ${data.error}`; return; }
       show(data);
       showReport(JSON.parse(data.reportJson));
       status.textContent = `Processed in ${Math.round(data.elapsedMs)} ms`;
     };
-    worker.postMessage({ name, buffer }, [buffer]);
+    worker.postMessage({ type: 'load', name, buffer }, [buffer]);
   } catch (e) {
     status.textContent = `Error: ${e.message}`;
   }

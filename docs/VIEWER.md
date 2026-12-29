@@ -8,7 +8,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 |---|---|---|
 | 0 | WASM denemesi | bitti |
 | 1 | Mesh gösterme ve temel istatistikler | bitti |
-| 2 | Vertex, kenar, yüz seçimi | |
+| 2 | Vertex, kenar, yüz seçimi | bitti |
 | 3 | Welding | |
 | 4 | Topoloji ve validation vurguları | |
 | 5 | Kesit | |
@@ -71,3 +71,21 @@ Kararlar:
 
 Chrome'da (yazılım render) denendi: örnekler, sürükle-bırak, bozuk dosya, dar ekran ve 1M üçgenlik
 binary dosya (işleme yaklaşık 1,2 s). Gerçek GPU'da akıcılık ölçülmedi.
+
+## Faz 2: seçim
+
+"Click selects" ile yüz, kenar ya da vertex seçilir. Panelde koordinatlar ve komşuluk görünür;
+paneldeki numaralar ve sorun listesindeki maddeler tıklanınca o elemana gider. Esc seçimi bırakır.
+
+```text
+tıklama -> raycast (JS): hangi yüz, hangi nokta -> worker -> pick() (C++) -> özellikler + çizilecek indeksler
+```
+
+Kararlar:
+
+- Özellikler JS'te hesaplanmaz. Worker açık kalır ve mesh ile topolojiyi tutar; her seçim core'a sorulur
+  (`viewer/src/inspect.cpp`, native test: `test_viewer_inspect.cpp`).
+- Raycast yalnızca yüz bulur; en yakın kenar ve köşeyi C++ seçer. Böylece yalnızca görünen yüzeyden seçilir.
+- Çökmüş üçgen tıklanamaz (alanı yok); sorun listesinden seçilir.
+- Vertex komşuluğu saklanmaz, her sorguda taranır: O(yüz sayısı).
+- BVH yok. 1M üçgende (Chrome, yazılım render) bir tıklamanın sonucu 1 saniyenin altında geldi.

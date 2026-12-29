@@ -21,6 +21,9 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-
 ul { padding-left: 16px; margin: 0; }
 li.error { color: #ff8a80; }
 li.warning { color: #ffd180; }
+.link { padding: 0; border: 0; background: none; color: #8ab4f8; text-decoration: underline; }
+li .link { color: inherit; text-align: left; }
+#selection { overflow-wrap: anywhere; }
 #status { color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   body { flex-direction: column; }
