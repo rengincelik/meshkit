@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(EMSCRIPTEN)
+  include(cmake/Emscripten.cmake)
+endif()
+
 include(cmake/Dependencies.cmake)
 
 # --- report: mesh'ten bagimsiz (solver da sadece bunu baglayabilir) ---
