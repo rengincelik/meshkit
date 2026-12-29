@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "meshkit/report/result.hpp"
+#include "meshkit/viewer/inspect.hpp"
 
 namespace meshkit::viewer {
 
@@ -27,6 +28,7 @@ struct Scene {
 };
 
 // fileName yalnızca biçimi (uzantı) seçmek ve rapora yazmak için kullanılır.
-Result<Scene> buildScene(std::string_view bytes, const std::string& fileName);
+// keep verilirse mesh ve topoloji, sonradan sorgulanmak üzere oraya taşınır.
+Result<Scene> buildScene(std::string_view bytes, const std::string& fileName, Model* keep = nullptr);
 
 } // namespace meshkit::viewer

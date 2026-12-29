@@ -12,7 +12,7 @@
 
 namespace meshkit::viewer {
 
-Result<Scene> buildScene(std::string_view bytes, const std::string& fileName) {
+Result<Scene> buildScene(std::string_view bytes, const std::string& fileName, Model* keep) {
     const IMeshImporter* importer = findImporter(fileName);
     if (!importer) {
         return fail(ErrorCode::UnsupportedFormat,
@@ -81,6 +81,7 @@ Result<Scene> buildScene(std::string_view bytes, const std::string& fileName) {
     for (std::size_t w = 0; w < used.size(); ++w) {
         if (used[w]) scene.points.push_back(topology->representative[w]);
     }
+    if (keep) *keep = Model{std::move(*mesh), std::move(*topology), scene.origin};
     return scene;
 }
 

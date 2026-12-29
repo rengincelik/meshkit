@@ -1,7 +1,7 @@
 # Web görüntüleyici (isteğe bağlı: -DMESHKIT_BUILD_VIEWER=ON).
 # Native derlemede yalnızca sahne katmanı ve testi derlenir; Emscripten'de tarayıcı modülü de.
 
-add_library(meshkit_viewer_scene STATIC src/scene.cpp)
+add_library(meshkit_viewer_scene STATIC src/scene.cpp src/inspect.cpp)
 target_include_directories(meshkit_viewer_scene PUBLIC include)
 target_link_libraries(meshkit_viewer_scene PUBLIC meshkit_core)
 if(MSVC)
