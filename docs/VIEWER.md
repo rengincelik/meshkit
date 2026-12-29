@@ -7,7 +7,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 | Faz | İçerik | Durum |
 |---|---|---|
 | 0 | WASM denemesi | bitti |
-| 1 | Mesh gösterme ve temel istatistikler | |
+| 1 | Mesh gösterme ve temel istatistikler | bitti |
 | 2 | Vertex, kenar, yüz seçimi | |
 | 3 | Welding | |
 | 4 | Topoloji ve validation vurguları | |
@@ -18,7 +18,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 Emscripten 3.1.58 ile denendi.
 
 ```bash
-emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release
+emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release -DMESHKIT_BUILD_VIEWER=ON
 cmake --build build-wasm -j
 ctest --test-dir build-wasm            # testler Node altinda calisir
 node build-wasm/meshcheck.js data/cube_binary.stl
@@ -43,4 +43,31 @@ node build-wasm/meshcheck.js data/cube_binary.stl
 200 bin üçgenlik ASCII dosyada okuma 0,25 s yerine 1,82 s: `strtod` yavaş. Binary dosyalar
 etkilenmiyor. Sorun olursa ilk aday daha hızlı bir sayı okuyucu (örneğin `fast_float`).
 
-Henüz denenmedi: tarayıcıda Web Worker içinde çalıştırma (Faz 1).
+## Faz 1: mesh gösterme
+
+```bash
+python3 -m http.server -d build-wasm/viewer/site 8000   # sonra http://localhost:8000
+```
+
+Three.js (0.188.0) jsDelivr'dan yüklenir, bu yüzden internet gerekir. Paketleyici ve npm yok.
+
+```text
+dosya -> app.js -> worker.js -> meshkit.wasm (bindings.cpp -> buildScene) -> typed array'ler -> Three.js
+```
+
+| Dosya | Görevi |
+|---|---|
+| `viewer/src/scene.cpp` | core'u çalıştırır, çizilecek tamponları ve rapor JSON'unu üretir. Tarayıcıdan bağımsız; `test_viewer_scene.cpp` native test eder |
+| `viewer/wasm/bindings.cpp` | sahneyi JS'e kopyalar |
+| `viewer/web/worker.js` | WASM'ı ayrı thread'de çalıştırır; her dosya için yeni worker (iptal ve bellek temizliği) |
+| `viewer/web/app.js` | Three.js sahnesi, katmanlar, istatistik paneli |
+
+Kararlar:
+
+- Konumlar bbox merkezine göre `float`: orijinden uzak modellerde hassasiyet kaybolmaz.
+- Solid, wireframe ve noktalar tek konum tamponunu paylaşır. Wireframe core'un welded kenar tablosudur.
+- Yoğun mesh'te wireframe (100 bin kenardan fazla) ve noktalar (50 bin vertex'ten fazla) kapalı başlar.
+- Yalnızca bir şey değişince çizilir.
+
+Chrome'da (yazılım render) denendi: örnekler, sürükle-bırak, bozuk dosya, dar ekran ve 1M üçgenlik
+binary dosya (işleme yaklaşık 1,2 s). Gerçek GPU'da akıcılık ölçülmedi.
