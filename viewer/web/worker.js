@@ -15,6 +15,10 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'scene', ...scene, elapsedMs: performance.now() - t0 }, transfer);
       return;
     }
+    if (data.type === 'problems') {
+      self.postMessage({ type: 'problems', problems: meshkit.problems() });
+      return;
+    }
     if (data.type === 'weld') {
       self.postMessage({ type: 'weld', region: meshkit.weld(data.face, data.maxFaces) });
       return;

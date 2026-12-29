@@ -4,6 +4,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { createWeldView } from './weld.js';
+import { createProblemView } from './problems.js';
 
 const view = document.getElementById('view');
 const status = document.getElementById('status');
@@ -51,6 +52,8 @@ new ResizeObserver(() => {
 let layers = null;   // { group, solid, wireframe, points, axes, grid, radius }
 
 function disposeLayers() {
+  problemView?.dispose();
+  problemView = null;
   closeWeld();
   weldButton.disabled = true;
   seedFace = 0;
@@ -93,7 +96,7 @@ function show(data) {
   const group = new THREE.Group();
   group.add(solid, wireframe, points, axes, grid);
   scene.add(group);
-  layers = { group, solid, wireframe, points, axes, grid, radius, position: data.positions, origin: data.origin };
+  layers = { group, solid, wireframe, points, axes, grid, radius, position: data.positions, origin: data.origin, triangles: data.triangles };
 
   for (const input of layerInputs) {
     if (input.name === 'points') input.checked = data.points.length <= POINTS_LIMIT;
@@ -116,6 +119,33 @@ function fit() {
   camera.updateProjectionMatrix();
   controls.target.set(0, 0, 0);
   controls.update();
+  render();
+}
+
+// --- topoloji ve validation katmanları ---
+
+const problemPanel = document.getElementById('problems');
+let problemView = null;
+
+function showProblems(problems) {
+  if (!problems || !layers) return;
+  problemView?.dispose();
+  problemView = createProblemView(problems, {
+    position: layers.position, triangles: layers.triangles, panel: problemPanel, render, format,
+    focusFaces: (faces) => {
+      closeWeld();
+      const box = new THREE.Box3();
+      const p = new THREE.Vector3();
+      for (const f of faces) {
+        for (let k = 0; k < 3; k++) {
+          box.expandByPoint(p.fromArray(layers.position, layers.triangles[f * 3 + k] * 3));
+        }
+      }
+      focusBox(box);
+      render();
+    },
+  });
+  layers.group.add(problemView.group);   // welding görünümü açıkken birlikte gizlenir
   render();
 }
 
@@ -369,9 +399,11 @@ async function load(name, blobPromise) {
       if (mine !== generation) return;
       if (data.type === 'info') { closeWeld(); select(data.info, data.focus); return; }
       if (data.type === 'weld') { openWeld(data.region); return; }
+      if (data.type === 'problems') { showProblems(data.problems); return; }
       if (data.error) { status.textContent = `Error: ${data.error}`; return; }
       show(data);
       weldButton.disabled = false;
+      worker.postMessage({ type: 'problems' });
       showReport(JSON.parse(data.reportJson));
       status.textContent = `Processed in ${Math.round(data.elapsedMs)} ms`;
     };

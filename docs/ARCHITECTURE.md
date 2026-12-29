@@ -161,7 +161,7 @@ Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri 
 
 ### 4.5 Validation (`core/src/validation.cpp`)
 
-Üç geçiş yapar ve her sorunu bir konumla raporlar:
+Üç geçiş yapar ve her sorunu bir konumla raporlar (çökmüş üçgen ölçütü ve parça hesabı `classify.cpp`'dedir, görüntüleyici de onları kullanır):
 
 1. **Yüzler:** çökmüş ya da sıfır alanlı üçgenleri bulur. Test: `|cross(e1, e2)| ≤ 1e-6 × (en uzun kenar)²`. Oran boyutsuz olduğu için ölçekten bağımsızdır. Welding sonrası iki köşesi çakışan yüz de bu gruba girer.
 2. **Kenarlar:** her kenar için `edgeKind` sorulur ve sonuca göre `boundary_edge`, `non_manifold_edge` veya `inconsistent_winding` kaydedilir. Konum: kenarın iki birleşik vertex indeksi.

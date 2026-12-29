@@ -10,7 +10,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 | 1 | Mesh gösterme ve temel istatistikler | bitti |
 | 2 | Vertex, kenar, yüz seçimi | bitti |
 | 3 | Welding | bitti |
-| 4 | Topoloji ve validation vurguları | |
+| 4 | Topoloji ve validation vurguları | bitti |
 | 5 | Kesit | |
 
 ## WASM derlemesi
@@ -104,3 +104,19 @@ Kararlar:
   gösterir; yalnızca gösterilen bölgedeki adaylara bakılır.
 - 200 yüzden büyük mesh'te yalnızca seçili yüzün (seçim yoksa 0 numaralı yüzün) çevresi oynatılır.
 - "Sample: near miss": bir kopya toleransın içinde (1e-6), biri dışında (5e-6). İkincisi birleşmez.
+
+## Faz 4: topoloji ve validation
+
+Sorunlu kenarlar ve çökmüş üçgenler mesh üzerinde renklenir; lejanttan her tür ayrı açılıp kapanır.
+"Colour components" parçaları renklendirir, listedeki parçaya tıklayınca kamera ona gider. Bir kenarın
+komşu yüzleri için kenar seçimi kullanılır (Faz 2). "Sample: damaged" bütün türleri içerir.
+
+Kararlar:
+
+- Issue listesi tür başına 100 ile sınırlı olduğundan vurgulama oradan değil, topolojiden yapılır
+  (`viewer/src/problems.cpp`).
+- Çökmüş üçgen ölçütü ve bağlı parça hesabı `validation.cpp`'den `analysis/classify.hpp`'ye alındı.
+  Validation aynı fonksiyonları çağırır; 15 dosyada `meshcheck --json` çıktısı (süreler dışında)
+  öncekiyle birebir aynı. `test_viewer_problems.cpp` sayıların metric'lerle tutmasını denetler.
+- Sorun katmanları derinlik testi olmadan çizilir: arkada kalan da görünür.
+- Animasyon yok: bu aşamada adım adım gösterilecek bir süreç yerine sonuç var.

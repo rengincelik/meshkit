@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "meshkit/viewer/problems.hpp"
 #include "meshkit/viewer/scene.hpp"
 #include "meshkit/viewer/weld.hpp"
 
@@ -184,6 +185,23 @@ val weld(std::uint32_t seedFace, std::uint32_t maxFaces) {
     return out;
 }
 
+// Bütün sorunlu elemanlar ve parça numaraları.
+val problems() {
+    if (!gModel) return val::null();
+    const auto p = viewer::findProblems(*gModel);
+    val out = val::object();
+    out.set("boundaryEdges", copy(p.boundaryEdges));
+    out.set("nonManifoldEdges", copy(p.nonManifoldEdges));
+    out.set("windingEdges", copy(p.windingEdges));
+    out.set("windingFaces", copy(p.windingFaces));
+    out.set("degenerateFaces", copy(p.degenerateFaces));
+    val components = val::object();
+    components.set("ofFace", copy(p.components.ofFace));
+    components.set("count", static_cast<std::uint32_t>(p.components.count));
+    out.set("components", components);
+    return out;
+}
+
 // type: "face" | "edge" | "vertex". Eleman yoksa null.
 val inspect(const std::string& type, std::uint32_t id) {
     if (!gModel) return val::null();
@@ -220,4 +238,5 @@ EMSCRIPTEN_BINDINGS(meshkit_viewer) {
     emscripten::function("inspectEdgeByVertices", &inspectEdgeByVertices);
     emscripten::function("pick", &pick);
     emscripten::function("weld", &weld);
+    emscripten::function("problems", &problems);
 }
