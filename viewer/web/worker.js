@@ -23,6 +23,12 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'weld', region: meshkit.weld(data.face, data.maxFaces) });
       return;
     }
+    if (data.type === 'slice') {
+      const t0 = performance.now();
+      const slice = meshkit.slice(data.axis, data.value, data.fraction);
+      self.postMessage({ type: 'slice', slice, elapsedMs: performance.now() - t0 });
+      return;
+    }
     let info = null;
     if (data.type === 'inspect') info = meshkit.inspect(data.element, data.id);
     else if (data.type === 'edgeByVertices') info = meshkit.inspectEdgeByVertices(...data.vertices);

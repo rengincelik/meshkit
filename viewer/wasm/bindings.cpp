@@ -8,6 +8,7 @@
 
 #include "meshkit/viewer/problems.hpp"
 #include "meshkit/viewer/scene.hpp"
+#include "meshkit/viewer/slice.hpp"
 #include "meshkit/viewer/weld.hpp"
 
 namespace {
@@ -202,6 +203,29 @@ val problems() {
     return out;
 }
 
+// axis: 0 = X, 1 = Y, 2 = Z.
+val slice(int axis, double value, bool fraction) {
+    if (!gModel) return val::null();
+    const auto s = viewer::sliceModel(*gModel, static_cast<meshkit::Axis>(axis), value, fraction);
+    val out = val::object();
+    out.set("axis", axis);
+    out.set("offset", s.offset);
+    out.set("min", s.min);
+    out.set("max", s.max);
+    out.set("points", copy(s.points));
+    out.set("edgeVertices", copy(s.edgeVertices));
+    out.set("distances", copy(s.distances));
+    out.set("segmentFaces", copy(s.segmentFaces));
+    out.set("segmentPoints", copy(s.segmentPoints));
+    out.set("loopPoints", copy(s.loopPoints));
+    out.set("loopOffsets", copy(s.loopOffsets));
+    out.set("loopAreas", copy(s.loopAreas));
+    out.set("loopLengths", copy(s.loopLengths));
+    out.set("openPoints", copy(s.openPoints));
+    out.set("error", s.error);
+    return out;
+}
+
 // type: "face" | "edge" | "vertex". Eleman yoksa null.
 val inspect(const std::string& type, std::uint32_t id) {
     if (!gModel) return val::null();
@@ -239,4 +263,5 @@ EMSCRIPTEN_BINDINGS(meshkit_viewer) {
     emscripten::function("pick", &pick);
     emscripten::function("weld", &weld);
     emscripten::function("problems", &problems);
+    emscripten::function("slice", &slice);
 }

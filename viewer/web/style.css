@@ -27,8 +27,13 @@ li .link { color: inherit; text-align: left; }
 .legend { display: grid; grid-template-columns: auto auto 1fr auto; gap: 0 8px; align-items: start; margin-bottom: 8px; }
 .legend small { color: var(--muted); }
 .swatch { width: 12px; height: 12px; margin-top: 4px; border-radius: 2px; }
-#welding input[type=range] { width: 100%; }
-#welding p { color: var(--muted); }
+#welding input[type=range], #slicing input[type=range] { width: 100%; }
+#welding p, #slicing p { color: var(--muted); }
+#slicing label { display: block; margin: 8px 0 0; color: var(--muted); }
+#slicing input[type=number] { width: 9em; background: #262a31; color: inherit; border: 1px solid var(--line);
+                              border-radius: 6px; padding: 5px 8px; font: inherit; }
+#slicing p.error { color: #ff8a80; }
+#slicing code { display: block; overflow-wrap: anywhere; color: var(--muted); }
 select { background: #262a31; color: inherit; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 button:disabled { opacity: 0.5; cursor: default; }
 #status { color: var(--muted); overflow-wrap: anywhere; }

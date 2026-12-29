@@ -11,7 +11,7 @@ yazılmaz; görülen şey çalışan C++ kodudur.
 | 2 | Vertex, kenar, yüz seçimi | bitti |
 | 3 | Welding | bitti |
 | 4 | Topoloji ve validation vurguları | bitti |
-| 5 | Kesit | |
+| 5 | Kesit | bitti |
 
 ## WASM derlemesi
 
@@ -120,3 +120,26 @@ Kararlar:
   öncekiyle birebir aynı. `test_viewer_problems.cpp` sayıların metric'lerle tutmasını denetler.
 - Sorun katmanları derinlik testi olmadan çizilir: arkada kalan da görünür.
 - Animasyon yok: bu aşamada adım adım gösterilecek bir süreç yerine sonuç var.
+
+## Faz 5: kesit
+
+"Show slicing" yüzeyi saydamlaştırır ve eksene dik düzlemi gösterir. Eksen seçilir; konum slider'la,
+sayı yazarak ya da "Sweep plane" ile değişir. "Algorithm steps" kesiti baştan oynatır: önce kesilen
+üçgenler ve parçaları (yüz sırasıyla), sonra kapanan konturlar. Panelde o adımın kenarları, `da`,
+`db`, `t` ve nokta; kontur adımında alan ve uzunluk görünür.
+
+```text
+slider -> worker -> slice() (C++) -> sliceMesh(..., &trace) -> düz diziler -> Three.js
+```
+
+Kararlar:
+
+- Kesit JS'te hesaplanmaz. `sliceMesh` isteğe bağlı bir `SliceTrace*` alır; `nullptr` iken davranış
+  aynıdır. 16 dosyalık bir kümede `--slice` çıktısı, çıkış kodu ve mesajlar öncekiyle aynı kaldı.
+- Kontur kapanmazsa hata aynen gösterilir, ama bulunan parçalar çizilir; iki parçaya bağlanmayan
+  noktalar kırmızıdır. "Sample: damaged", `z = -0.2`.
+- Aynı anda tek kesit isteği gider; slider hızlı oynatılırsa yalnızca en son konum hesaplanır.
+- Panel aynı kesiti veren `meshcheck` komutunu yazar.
+
+998 bin üçgenlik simitte bir kesit WASM'da 30-50 ms (bulut makinesi). Gerçek GPU'da akıcılık
+ölçülmedi.

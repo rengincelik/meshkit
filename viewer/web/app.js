@@ -5,6 +5,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { createWeldView } from './weld.js';
 import { createProblemView } from './problems.js';
+import { createSliceView } from './slice.js';
 
 const view = document.getElementById('view');
 const status = document.getElementById('status');
@@ -55,7 +56,9 @@ function disposeLayers() {
   problemView?.dispose();
   problemView = null;
   closeWeld();
+  closeSlice();
   weldButton.disabled = true;
+  sliceButton.disabled = true;
   seedFace = 0;
   clearSelection();
   if (!layers) return;
@@ -96,7 +99,7 @@ function show(data) {
   const group = new THREE.Group();
   group.add(solid, wireframe, points, axes, grid);
   scene.add(group);
-  layers = { group, solid, wireframe, points, axes, grid, radius, position: data.positions, origin: data.origin, triangles: data.triangles };
+  layers = { group, solid, wireframe, points, axes, grid, radius, position: data.positions, origin: data.origin, halfSize: data.halfSize, triangles: data.triangles };
 
   for (const input of layerInputs) {
     if (input.name === 'points') input.checked = data.points.length <= POINTS_LIMIT;
@@ -168,6 +171,7 @@ function closeWeld() {
 function openWeld(region) {
   closeWeld();
   if (!region || !layers) return;
+  closeSlice();
   clearSelection();
   layers.group.visible = false;
   weldButton.disabled = true;
@@ -178,6 +182,36 @@ function openWeld(region) {
 
 weldButton.addEventListener('click', () =>
   worker?.postMessage({ type: 'weld', face: seedFace, maxFaces: WELD_FACES }));
+
+// --- kesit ---
+
+const sliceButton = document.getElementById('slice');
+const slicePanel = document.getElementById('slicing');
+let sliceView = null;
+
+function openSlice() {
+  closeWeld();
+  if (sliceView || !layers) return;
+  clearSelection();
+  sliceButton.disabled = true;
+  sliceView = createSliceView({
+    scene, render, panel: slicePanel, format, layers,
+    fileName: layers.fileName,
+    request: (message) => worker?.postMessage({ type: 'slice', ...message }),
+    onClose: closeSlice,
+  });
+  slicePanel.scrollIntoView({ block: 'nearest' });
+}
+
+function closeSlice() {
+  if (!sliceView) return;
+  sliceView.dispose();
+  sliceView = null;
+  sliceButton.disabled = !layers;
+  render();
+}
+
+sliceButton.addEventListener('click', openSlice);
 
 // --- seçim ---
 
@@ -399,10 +433,13 @@ async function load(name, blobPromise) {
       if (mine !== generation) return;
       if (data.type === 'info') { closeWeld(); select(data.info, data.focus); return; }
       if (data.type === 'weld') { openWeld(data.region); return; }
+      if (data.type === 'slice') { sliceView?.update(data.slice, data.elapsedMs); return; }
       if (data.type === 'problems') { showProblems(data.problems); return; }
       if (data.error) { status.textContent = `Error: ${data.error}`; return; }
       show(data);
+      layers.fileName = name;
       weldButton.disabled = false;
+      sliceButton.disabled = false;
       worker.postMessage({ type: 'problems' });
       showReport(JSON.parse(data.reportJson));
       status.textContent = `Processed in ${Math.round(data.elapsedMs)} ms`;

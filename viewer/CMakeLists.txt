@@ -1,7 +1,7 @@
 # Web görüntüleyici (isteğe bağlı: -DMESHKIT_BUILD_VIEWER=ON).
 # Native derlemede yalnızca sahne katmanı ve testi derlenir; Emscripten'de tarayıcı modülü de.
 
-add_library(meshkit_viewer_scene STATIC src/scene.cpp src/inspect.cpp src/weld.cpp src/problems.cpp)
+add_library(meshkit_viewer_scene STATIC src/scene.cpp src/inspect.cpp src/weld.cpp src/problems.cpp src/slice.cpp)
 target_include_directories(meshkit_viewer_scene PUBLIC include)
 target_link_libraries(meshkit_viewer_scene PUBLIC meshkit_core)
 if(MSVC)
@@ -32,7 +32,7 @@ if(EMSCRIPTEN)
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/viewer/site)
 
   # Statik dosyalar modülün yanına kopyalanır: build/viewer/site tek başına sunulabilir.
-  foreach(file index.html style.css app.js worker.js weld.js problems.js)
+  foreach(file index.html style.css app.js worker.js weld.js problems.js slice.js)
     configure_file(web/${file} ${CMAKE_BINARY_DIR}/viewer/site/${file} COPYONLY)
   endforeach()
   configure_file(${PROJECT_SOURCE_DIR}/data/cube_quads.obj
