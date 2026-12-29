@@ -36,7 +36,9 @@ bool samePoint(const Point2& a, const Point2& b, double tol) {
 } // namespace
 
 Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopology& topology,
-                                       Axis axis, double offset) {
+                                       Axis axis, double offset,
+                                       SliceTrace* trace) {
+    if (trace) *trace = {};
     if (!std::isfinite(offset)) {
         return tl::unexpected(Error{ErrorCode::InvalidArgument, "slice offset must be finite"});
     }
@@ -59,6 +61,7 @@ Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopol
             const double t = da / (da - db);   // da ve db farklı tarafta, payda sıfır olamaz
             const Vec3d p = position(a) + (position(b) - position(a)) * t;
             nodes.push_back(Node{project(p, axis)});
+            if (trace) trace->crossings.push_back({edge, da, db, p});
         }
         return it->second;
     };
@@ -66,6 +69,7 @@ Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopol
     const Error open{ErrorCode::MalformedFile,
                      "slice outline does not close: the plane crosses a hole or a non-manifold edge"};
 
+    bool branches = false;   // bir noktaya ikiden fazla parça geldi
     for (std::uint32_t f = 0; f < topology.faces.size(); ++f) {
         if (topology.isCollapsed(f)) continue;
         std::array<std::uint32_t, 2> ends{};
@@ -78,13 +82,19 @@ Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopol
             }
         }
         if (crossings != 2) continue;   // üçgen tamamen bir tarafta
+        if (trace) trace->segments.push_back({f, ends});
         for (int k = 0; k < 2; ++k) {
             Node& n = nodes[ends[static_cast<std::size_t>(k)]];
-            if (n.degree == 2) return tl::unexpected(open);
+            if (n.degree == 2) {
+                if (!trace) return tl::unexpected(open);
+                branches = true;   // izlerken kalan parçalar da toplanır
+                continue;
+            }
             n.next[static_cast<std::size_t>(n.degree++)] = ends[static_cast<std::size_t>(1 - k)];
         }
     }
 
+    if (branches) return tl::unexpected(open);
     for (const Node& n : nodes) {
         if (n.degree != 2) return tl::unexpected(open);
     }
@@ -94,11 +104,13 @@ Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopol
     for (std::uint32_t start = 0; start < nodes.size(); ++start) {
         if (nodes[start].visited) continue;
         Outline outline;
+        std::vector<std::uint32_t> loop;   // yalnızca trace için
         std::uint32_t previous = start;
         std::uint32_t current = start;
         do {
             Node& n = nodes[current];
             n.visited = true;
+            if (trace) loop.push_back(current);
             // Düzlem bir vertex'ten geçince farklı kenarlar aynı noktayı verir.
             if (outline.empty() || !samePoint(outline.back(), n.point, tol)) {
                 outline.push_back(n.point);
@@ -109,7 +121,10 @@ Result<std::vector<Outline>> sliceMesh(const TriangleMesh& mesh, const MeshTopol
         } while (current != start && !nodes[current].visited);
 
         if (outline.size() > 1 && samePoint(outline.front(), outline.back(), tol)) outline.pop_back();
-        if (outline.size() >= 3) outlines.push_back(std::move(outline));
+        if (outline.size() >= 3) {
+            outlines.push_back(std::move(outline));
+            if (trace) trace->loops.push_back(std::move(loop));
+        }
     }
     return outlines;
 }

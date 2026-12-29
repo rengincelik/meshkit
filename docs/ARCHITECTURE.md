@@ -184,6 +184,10 @@ Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri 
 
 **Kararlar:** `duplicate_vertex` bir issue değil sadece metric'tir, çünkü her STL dosyasında bu vertex'ler zaten vardır ve temiz bir küp "sıfır sorun" vermelidir. Bağlı bileşen tanımı ortak *kenar*dır, ortak köşe değil. `is_watertight` (delik yok, manifold) ile `inconsistent_winding` bağımsızdır: ters bir yüzü olan ama deliği olmayan mesh için `is_watertight = 1` çıkar.
 
+### 4.5b Kesit (`core/src/slice.cpp`)
+
+`sliceMesh` eksene dik bir düzlemle mesh'i keser. Köşeleri düzlemin iki tarafında kalan her üçgenin iki kenarı kesilir ve bir doğru parçası çıkar. Kesişim noktaları koordinatla değil kenar indeksiyle eşleştiği için parçaları zincirlerken mesafe toleransı gerekmez. Her nokta tam iki parçaya ait değilse (delik ya da non-manifold kenar) sonuç `MalformedFile` hatasıdır. İsteğe bağlı `SliceTrace*` ara adımları görüntüleyici için kaydeder; sonucu etkilemez.
+
 ### 4.6 CLI ve çıkış kodları (`cli/src/cli.cpp`)
 
 ```text

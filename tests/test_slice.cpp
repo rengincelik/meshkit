@@ -81,3 +81,38 @@ TEST(Slice, OpenMeshCrossedAtTheHoleIsAnError) {
     ASSERT_FALSE(outlines.has_value());
     EXPECT_EQ(outlines.error().code, ErrorCode::MalformedFile);
 }
+
+// trace sonucu değiştirmez; küpün dört yan yüzü ikişer üçgendir.
+TEST(Slice, TraceRecordsCrossedTrianglesAndLoops) {
+    const TriangleMesh mesh = soup(cubeTris());
+    const auto topo = buildTopology(mesh);
+    ASSERT_TRUE(topo.has_value());
+    SliceTrace trace;
+    const auto outlines = sliceMesh(mesh, *topo, Axis::Z, 0.25, &trace);
+    ASSERT_TRUE(outlines.has_value());
+    EXPECT_EQ(trace.segments.size(), 8u);
+    EXPECT_EQ(trace.crossings.size(), 8u);
+    ASSERT_EQ(trace.loops.size(), outlines->size());
+    EXPECT_EQ(trace.loops.front().size(), 8u);
+    for (const auto& c : trace.crossings) {
+        EXPECT_DOUBLE_EQ(c.point.z, 0.25);
+        EXPECT_NE(c.da >= 0.0, c.db >= 0.0);
+    }
+    const auto plain = sliceMesh(mesh, *topo, Axis::Z, 0.25);
+    ASSERT_TRUE(plain.has_value());
+    EXPECT_EQ(plain->front().size(), outlines->front().size());
+}
+
+TEST(Slice, TraceKeepsSegmentsWhenTheOutlineDoesNotClose) {
+    auto tris = cubeTris();
+    tris.pop_back();
+    const TriangleMesh mesh = soup(tris);
+    const auto topo = buildTopology(mesh);
+    ASSERT_TRUE(topo.has_value());
+    SliceTrace trace;
+    trace.loops.push_back({0});   // eski içerik temizlenmeli
+    const auto outlines = sliceMesh(mesh, *topo, Axis::Z, 0.5, &trace);
+    ASSERT_FALSE(outlines.has_value());
+    EXPECT_EQ(trace.segments.size(), 7u);
+    EXPECT_TRUE(trace.loops.empty());
+}
