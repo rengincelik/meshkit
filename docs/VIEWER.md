@@ -1,5 +1,7 @@
 # Web görüntüleyici
 
+Canlı: <https://rengincelik.github.io/meshkit/>
+
 Karar: görüntüleyici web tabanlı. `meshkit_core` WebAssembly'ye derlenir, çizim Three.js ile yapılır.
 ROADMAP'teki v1 "GLFW + OpenGL + Dear ImGui" maddesinin yerini alır. Algoritmalar JS'te yeniden
 yazılmaz; görülen şey çalışan C++ kodudur.

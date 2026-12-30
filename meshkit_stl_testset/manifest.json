@@ -1,0 +1,62 @@
+[
+  {
+    "file": "01_cube.stl",
+    "triangles": 12,
+    "purpose": "Closed, watertight baseline; 12 triangles."
+  },
+  {
+    "file": "02_sphere_low.stl",
+    "triangles": 528,
+    "purpose": "Closed curved surface; low-resolution sphere."
+  },
+  {
+    "file": "03_sphere_high.stl",
+    "triangles": 16128,
+    "purpose": "Higher triangle-count sphere for performance testing."
+  },
+  {
+    "file": "04_cylinder.stl",
+    "triangles": 192,
+    "purpose": "Closed cylinder with side wall and caps."
+  },
+  {
+    "file": "05_cone.stl",
+    "triangles": 96,
+    "purpose": "Closed cone with base cap."
+  },
+  {
+    "file": "06_torus.stl",
+    "triangles": 1536,
+    "purpose": "Closed genus-1 surface; tests topology beyond a sphere."
+  },
+  {
+    "file": "07_open_cube.stl",
+    "triangles": 10,
+    "purpose": "Intentionally open cube; two triangles from one face removed."
+  },
+  {
+    "file": "08_duplicate_face_cube.stl",
+    "triangles": 13,
+    "purpose": "Intentionally contains one duplicate triangle."
+  },
+  {
+    "file": "09_degenerate_triangle.stl",
+    "triangles": 13,
+    "purpose": "Intentionally contains one zero-area, collinear triangle."
+  },
+  {
+    "file": "10_disconnected_cubes.stl",
+    "triangles": 24,
+    "purpose": "Two disconnected closed components."
+  },
+  {
+    "file": "11_nonmanifold_edge.stl",
+    "triangles": 3,
+    "purpose": "Three triangles share the same undirected edge; intentionally non-manifold."
+  },
+  {
+    "file": "12_vertex_touching_cubes.stl",
+    "triangles": 24,
+    "purpose": "Two closed cubes touch at one vertex; useful for connectivity/welding behavior."
+  }
+]

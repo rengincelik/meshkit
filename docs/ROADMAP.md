@@ -87,9 +87,8 @@ Bitti sayılır: `meshcheck model.stl` anlamlı bir rapor veriyor, `--json` ile 
 
 ### v1: görsel katman
 
-- GLFW + OpenGL 3.3 Core + Dear ImGui görüntüleyici (solid/wireframe, kamera).
-- Sorunları 3B'de vurgulama: boundary edge'leri kırmızı çiz, listeden tıklayınca kameraya odakla.
-- Kesit düzlemi ve 2B poliline çıktısı (v2 köprüsünün ilk yarısı).
+- ✅ Web görüntüleyici (WebAssembly + Three.js): solid/wireframe, seçim, welding, sorun vurgulama, kesit. Ayrıntı: [VIEWER.md](VIEWER.md). İlk plandaki GLFW + OpenGL + Dear ImGui yerine geçti.
+- ✅ Kesit düzlemi ve 2B poliline çıktısı (v2 köprüsünün ilk yarısı).
 - Mesh kalite metrikleri: aspect ratio, skewness, minimum açı.
 - Analizleri `std::jthread` üzerinde çalıştırıp ilerleme/iptal arayüzüne bağlamak.
 
