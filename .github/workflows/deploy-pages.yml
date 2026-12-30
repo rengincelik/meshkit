@@ -23,7 +23,7 @@ jobs:
       - name: Setup Emscripten
         uses: emscripten-core/setup-emsdk@v15
         with:
-          version: 3.1.6
+          version: 3.1.58
 
       - name: Configure
         run: |
