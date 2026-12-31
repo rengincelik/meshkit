@@ -1,8 +1,6 @@
 # Mimari: meshkit nasıl çalışıyor
 
-Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla. Kodu satır satır çalışmak için [CODE_TOUR.md](CODE_TOUR.md), güncel durum ve sıradaki işler için [ROADMAP.md](ROADMAP.md) dosyasına bak.
-
-Not: bu belge Slice 8 bitmiş haliyle güncel (STL ve OBJ importer, topoloji, statistics, validation, JSON çıktısı, CLI seçenekleri, benchmark aracı ve CI çalışıyor).
+Bu belge projenin ne yaptığını ve nasıl yaptığını anlatır. Kodu okurken kaybolursan buradan başla.
 
 ## 1. Büyük resim
 
@@ -39,6 +37,7 @@ Hiçbir adım bir önceki adımın verisini değiştirmez. Mesh yüklendikten so
 | core | `meshkit_core` (STATIC) | `core/` | `Vec3`, `TriangleMesh`, `IMeshImporter` ile STL ve OBJ importer, `buildTopology`, analizler |
 | cli | `meshkit_cli` (STATIC) + `meshcheck` | `cli/` | Argüman ayrıştırma ve `run()` (`meshkit_cli`), dört satırlık `main.cpp` (`meshcheck`) |
 | bench | `meshbench` | `tools/` | Süre ve bellek ölçümü. Yalnızca `core`'a bağlı, ürünün parçası değil. |
+| viewer (isteğe bağlı) | `meshkit_viewer`, `meshkit_wasm` | `viewer/` | Sahne, seçim, welding ve kesit için C++ katmanı, WASM bağlayıcıları, web sayfası. `MESHKIT_BUILD_VIEWER=ON` ile derlenir; core'a çizim bağımlılığı girmez. |
 | tests | `meshkit_tests` | `tests/` | GoogleTest |
 
 Bağımlılık tek yönlü: `meshcheck` → `meshkit_cli` → `core` → `report`. `report` hiçbir şeye bağlı değil (sadece `tl::expected`).
@@ -191,7 +190,9 @@ Kontrol: Euler karakteristiği `V − E + F = 8 − 18 + 12 = 2`. Küre benzeri 
 ### 4.6 CLI ve çıkış kodları (`cli/src/cli.cpp`)
 
 ```text
-meshcheck <file.stl> [--json <dosya|->] [--max-issues N] [--help] [--version]
+meshcheck <file.stl|file.obj> [--json <dosya|->] [--max-issues N]
+          [--slice <x|y|z>=<c> --slice-out <dosya> [--slice-unit <h>] [--slice-origin <u,v>]]
+          [--help] [--version]
 ```
 
 `parseArgs` yalnızca argümanları yorumlar, hiçbir dosyaya dokunmaz. Katı çalışır: bilinmeyen seçenek, eksik ya da sayı olmayan değer, iki kez verilen seçenek ve fazladan dosya adı hatadır; `--json --max-issues 5` gibi bir komutta `--max-issues` dosya adı olarak yutulmaz. `--` seçenek ayrıştırmayı bitirir (`--` ile başlayan dosya adları için).
@@ -224,6 +225,22 @@ Her çalışma dosyayı bastan yukler: `loadStl` → `buildTopology` → `Statis
 İki önlem var. Birincisi, çalışmalar arasında yüz sayısı, birleşik vertex sayısı, kenar sayısı, analiz durumları, alan ve hacim karşılaştırılır; biri değişirse araç hata verir. Yanlış sonucu hızlı hesaplamak kazanç değildir. İkincisi, peak RSS (`getrusage`) bütün sürecin zirvesidir, o yüzden `bench.sh` her dosya için ayrı süreç başlatır. Windows'ta peak RSS `n/a` yazar.
 
 Ölçüm gürültülüdür: paylaşımlı bir bulut makinesinde aynı tablo çalıştırmadan çalıştırmaya yüzde otuza kadar oynadı. Süreler büyüklük mertebesi olarak okunmalı. Aracın kendisi `ctest` içinde bir duman testiyle (`meshbench_smoke`) korunur: küp üzerinde çöküp çökmediğini ve alan/hacmi kontrol eder.
+
+## Web görüntüleyici (`viewer/`)
+
+`meshkit_core` Emscripten ile WebAssembly'ye derlenir, çizim Three.js ile yapılır.
+
+```text
+dosya -> app.js -> worker.js -> meshkit.wasm (bindings.cpp) -> typed array'ler -> Three.js
+```
+
+- Algoritmalar JS'te yeniden yazılmaz; ekranda görülen, çalışan C++ kodunun sonucudur.
+- Konumlar bbox merkezine göre `float` gönderilir, orijinden uzak modellerde hassasiyet kaybolmaz.
+- Seçimde raycast yalnızca yüzü bulur, en yakın kenar ve köşeyi C++ seçer (`viewer/src/inspect.cpp`).
+- Welding adımları `weldedIndex` ve `representative` tablolarından geri okunur, core'a kanca eklenmez (`viewer/src/weld.cpp`).
+- Sorun vurgulama 100 ile sınırlı issue listesinden değil topolojiden yapılır (`viewer/src/problems.cpp`).
+- Kesit, `sliceMesh`'e verilen isteğe bağlı `SliceTrace*` ile adım adım oynatılır.
+- WASM'da `std::stop_token` için `-fexperimental-library` gerekir; ondalık `std::from_chars` olmadığı için `strtod_l` kullanılır, bu yüzden büyük ASCII dosyalar yavaş okunur.
 
 ## 5. Hata yönetimi, iptal ve ilerleme
 
@@ -262,7 +279,7 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 
 ## 7. Test stratejisi
 
-181 GoogleTest testi ve bir duman testi (Slice 8 sonunda), `ctest --test-dir build` ile çalışır:
+191 GoogleTest testi (görüntüleyici açıkken 210) ve bir duman testi, `ctest --test-dir build` ile çalışır:
 
 | Dosya | Ne test eder |
 |---|---|
@@ -274,6 +291,8 @@ Değişmeyenler: modüler katmanlı yapı, GoogleTest, AoS ve değer sahipliği,
 | `test_statistics.cpp` | küp, tetrahedron ve simit (alan, hacim), ölçek, uzak ofset, açık mesh, iptal, ilerleme |
 | `test_validation.cpp` | temiz küp/tetrahedron/simit, açık küp, ters yüz, non-manifold, çökmüş ve sıfır alanlı üçgen, ayrı bileşenler, issue sınırı, iptal, ilerleme, `statistics` ile tutarlılık |
 | `test_json_writer.cpp` | birebir beklenen çıktı (kompakt ve girintili), enum adları, sayıların tam gidiş-dönüşü, NaN/sonsuz → `null`, kaçışlar, UTF-8 (geçerli ve geçersiz diziler), gerçek küp raporu |
+| `test_slice.cpp` | kesit konturları |
+| `test_viewer_*.cpp` | sahne, seçim, welding, sorun vurgulama ve kesit katmanı (yalnızca görüntüleyici açıkken) |
 | `test_cli.cpp` | argüman ayrıştırma (geçerli ve hatalı her durum), çıkış kodları, `--json -` ve `--json dosya`, yazılamayan yol, `--max-issues`, OBJ (çıkış kodları, STL ile aynı sayılar, `.OBJ`, bozuk OBJ'de satır numarası, desteklenmeyen uzantı) |
 
 Testler GCC 13 ve Clang 18 ile derlenip çalıştırıldı. `.github/workflows/ci.yml` aynı adımları (Release derleme, `ctest`) her push ve pull request'te iki derleyiciyle koşturur.
